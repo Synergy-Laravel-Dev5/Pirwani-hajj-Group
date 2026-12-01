@@ -239,7 +239,7 @@
                         @endif
                         <td style="border: none; vertical-align: middle;">
                             <div class="company-name-title">PIRWANI HAJJ GROUP (PVT) LTD.</div>
-                            <div class="company-reg-line">Govt. Licence No. 2990 &nbsp;|&nbsp; Hajj Reg. No. 4171 &nbsp;|&nbsp; Munazzam # 2990</div>
+                            <div class="company-reg-line">Govt. Licence No. 2990 &nbsp;|&nbsp; Hajj Reg. No. 4171 &nbsp;|&nbsp; Munazzam # 20187</div>
                             <div class="company-contact-line">
                                 Office # 106, 1st Floor, Balad Trade Center, Alamgir Road, BMCHS, Sharafabad, Karachi.<br>
                                 Tel: 021-34133006, 021-34133007 &nbsp;|&nbsp; Email: pirwanihajjgroup@gmail.com

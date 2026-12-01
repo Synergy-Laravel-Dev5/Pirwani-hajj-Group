@@ -627,8 +627,8 @@
         const mp = data.meal_plan || 'HALF BOARD';
         const cIn = data.check_in ? (typeof data.check_in === 'string' ? data.check_in.substring(0, 10) : data.check_in) : '';
         const cOut = data.check_out ? (typeof data.check_out === 'string' ? data.check_out.substring(0, 10) : data.check_out) : '';
-        const hijriIn = data.hijri_check_in || (cIn ? gregorianToHijri(cIn) : '');
-        const hijriOut = data.hijri_check_out || (cOut ? gregorianToHijri(cOut) : '');
+        const hijriIn = data.hijri_check_in || '';
+        const hijriOut = data.hijri_check_out || '';
 
         let nights = data.no_of_nights;
         if (!nights || nights < 1) {
@@ -724,18 +724,18 @@
                     <div class="col-md-2">
                         <div class="d-flex justify-content-between align-items-center mb-0">
                             <label class="form-label fs-11 text-muted mb-0 fw-semibold">Check-In</label>
-                            <span class="badge bg-light text-primary border fs-10 py-0 px-1">Hijri &amp; Date</span>
+                            <span class="badge bg-light text-primary border fs-10 py-0 px-1">Islamic (Manual)</span>
                         </div>
-                        <input type="text" class="form-control form-control-sm mb-1 text-primary fw-bold hotel-hijri-in" placeholder="e.g. 01-ZILHAJJ" value="${hijriIn}" data-hotel-idx="${hIdx}">
+                        <input type="text" class="form-control form-control-sm mb-1 text-primary fw-bold hotel-hijri-in" placeholder="Islamic (e.g. 01-ZILHAJJ)" value="${hijriIn}" data-hotel-idx="${hIdx}">
                         <input type="text" class="form-control form-control-sm hotel-check-in flatpickr-date" placeholder="Check-In Date" value="${cIn}" data-hotel-idx="${hIdx}">
                     </div>
 
                     <div class="col-md-2">
                         <div class="d-flex justify-content-between align-items-center mb-0">
                             <label class="form-label fs-11 text-muted mb-0 fw-semibold">Check-Out</label>
-                            <span class="badge bg-light text-primary border fs-10 py-0 px-1">Hijri &amp; Date</span>
+                            <span class="badge bg-light text-primary border fs-10 py-0 px-1">Islamic (Manual)</span>
                         </div>
-                        <input type="text" class="form-control form-control-sm mb-1 text-primary fw-bold hotel-hijri-out" placeholder="e.g. 06-ZILHAJJ" value="${hijriOut}" data-hotel-idx="${hIdx}">
+                        <input type="text" class="form-control form-control-sm mb-1 text-primary fw-bold hotel-hijri-out" placeholder="Islamic (e.g. 06-ZILHAJJ)" value="${hijriOut}" data-hotel-idx="${hIdx}">
                         <input type="text" class="form-control form-control-sm hotel-check-out flatpickr-date" placeholder="Check-Out Date" value="${cOut}" data-hotel-idx="${hIdx}">
                     </div>
                 </div>
@@ -1026,17 +1026,12 @@
 
         const checkInInp = card.querySelector('.hotel-check-in');
         const checkOutInp = card.querySelector('.hotel-check-out');
-        const hijriInInp = card.querySelector('.hotel-hijri-in');
-        const hijriOutInp = card.querySelector('.hotel-hijri-out');
         const nightsInp = card.querySelector('.hotel-nights-input');
 
         const isCheckIn = inputElem.classList.contains('hotel-check-in');
         const isCheckOut = inputElem.classList.contains('hotel-check-out');
 
         if (isCheckIn) {
-            if (dateStr) {
-                hijriInInp.value = gregorianToHijri(dateStr);
-            }
             if (checkOutInp && checkOutInp.value) {
                 const diff = dateDiffInDays(dateStr, checkOutInp.value);
                 if (diff > 0) {
@@ -1050,7 +1045,6 @@
                         } else {
                             checkOutInp.value = newOut;
                         }
-                        hijriOutInp.value = gregorianToHijri(newOut);
                     }
                 }
             } else if (dateStr) {
@@ -1062,13 +1056,9 @@
                     } else {
                         checkOutInp.value = newOut;
                     }
-                    hijriOutInp.value = gregorianToHijri(newOut);
                 }
             }
         } else if (isCheckOut) {
-            if (dateStr) {
-                hijriOutInp.value = gregorianToHijri(dateStr);
-            }
             if (checkInInp && checkInInp.value && dateStr) {
                 const diff = dateDiffInDays(checkInInp.value, dateStr);
                 if (diff > 0) {
@@ -1086,60 +1076,14 @@
     function handleHijriDateChange(inputElem) {
         const card = inputElem.closest('.hotel-card');
         if (!card) return;
-        const hIdx = card.getAttribute('data-hotel-idx');
-
-        const checkInInp = card.querySelector('.hotel-check-in');
-        const checkOutInp = card.querySelector('.hotel-check-out');
-        const hijriInInp = card.querySelector('.hotel-hijri-in');
-        const hijriOutInp = card.querySelector('.hotel-hijri-out');
-        const nightsInp = card.querySelector('.hotel-nights-input');
-
-        const isHijriIn = inputElem.classList.contains('hotel-hijri-in');
-        const isHijriOut = inputElem.classList.contains('hotel-hijri-out');
-
-        if (isHijriIn) {
-            const hVal = (hijriInInp.value || '').trim();
-            const gDate = hijriToGregorian(hVal);
-            if (gDate) {
-                if (checkInInp._flatpickr) {
-                    checkInInp._flatpickr.setDate(gDate, false);
-                } else {
-                    checkInInp.value = gDate;
-                }
-                const nights = parseInt(nightsInp.value, 10) || 1;
-                if (!checkOutInp.value || dateDiffInDays(gDate, checkOutInp.value) <= 0) {
-                    const newOut = addDaysToDate(gDate, nights);
-                    if (newOut) {
-                        if (checkOutInp._flatpickr) {
-                            checkOutInp._flatpickr.setDate(newOut, false);
-                        } else {
-                            checkOutInp.value = newOut;
-                        }
-                        hijriOutInp.value = gregorianToHijri(newOut);
-                    }
-                } else {
-                    nightsInp.value = dateDiffInDays(gDate, checkOutInp.value);
-                }
-                syncHotelToRooms(hIdx);
-            }
-        } else if (isHijriOut) {
-            const hVal = (hijriOutInp.value || '').trim();
-            const gDate = hijriToGregorian(hVal);
-            if (gDate) {
-                if (checkOutInp._flatpickr) {
-                    checkOutInp._flatpickr.setDate(gDate, false);
-                } else {
-                    checkOutInp.value = gDate;
-                }
-                if (checkInInp && checkInInp.value) {
-                    const diff = dateDiffInDays(checkInInp.value, gDate);
-                    if (diff > 0) {
-                        nightsInp.value = diff;
-                    }
-                }
-                syncHotelToRooms(hIdx);
-            }
-        }
+        const hijriIn = card.querySelector('.hotel-hijri-in')?.value || '';
+        const hijriOut = card.querySelector('.hotel-hijri-out')?.value || '';
+        card.querySelectorAll('.room-type-row').forEach(row => {
+            const inHidden = row.querySelector('.synced-hijri-in');
+            const outHidden = row.querySelector('.synced-hijri-out');
+            if (inHidden) inHidden.value = hijriIn;
+            if (outHidden) outHidden.value = hijriOut;
+        });
     }
 
     function initFlatpickr(scope = document) {
@@ -1498,20 +1442,18 @@
             }
         });
 
-        container.addEventListener('focusout', function (e) {
+        container.addEventListener('input', function (e) {
+            // Manual Hijri Date typed
             if (e.target.classList.contains('hotel-hijri-in') || e.target.classList.contains('hotel-hijri-out')) {
                 handleHijriDateChange(e.target);
             }
-        });
 
-        container.addEventListener('input', function (e) {
             // Nights input changed directly
             if (e.target.classList.contains('hotel-nights-input')) {
                 const card = e.target.closest('.hotel-card');
                 if (card) {
                     const checkInInp = card.querySelector('.hotel-check-in');
                     const checkOutInp = card.querySelector('.hotel-check-out');
-                    const hijriOutInp = card.querySelector('.hotel-hijri-out');
                     const nights = parseInt(e.target.value, 10);
 
                     if (checkInInp && checkInInp.value && nights > 0) {
@@ -1521,9 +1463,6 @@
                                 checkOutInp._flatpickr.setDate(newOut, false);
                             } else {
                                 checkOutInp.value = newOut;
-                            }
-                            if (hijriOutInp) {
-                                hijriOutInp.value = gregorianToHijri(newOut);
                             }
                         }
                     }
@@ -1567,10 +1506,13 @@
             }
         }, true);
 
-        // Ensure all quantities are valid integers on form submit
-        const mainForm = document.querySelector('form');
+        // Ensure all quantities and manual fields are synced on form submit
+        const mainForm = document.getElementById('hotelSaleForm') || document.querySelector('form');
         if (mainForm) {
             mainForm.addEventListener('submit', function () {
+                document.querySelectorAll('.hotel-card').forEach(card => {
+                    syncHotelToRooms(card.getAttribute('data-hotel-idx'));
+                });
                 document.querySelectorAll('.room-qty-input').forEach(inp => {
                     const val = parseInt(inp.value, 10);
                     if (isNaN(val) || val < 1) {
@@ -1588,7 +1530,13 @@
             rawList.forEach(item => {
                 if (!item) return;
                 const hName = item.hotel_name || '';
-                let grp = hotelGroups.find(g => g.hotel_name === hName && g.check_in === item.check_in && g.check_out === item.check_out);
+                let grp = hotelGroups.find(g =>
+                    g.hotel_name === hName &&
+                    g.check_in === item.check_in &&
+                    g.check_out === item.check_out &&
+                    (g.hijri_check_in || '') === (item.hijri_check_in || '') &&
+                    (g.hijri_check_out || '') === (item.hijri_check_out || '')
+                );
                 if (!grp) {
                     grp = {
                         hotel_name: hName,
