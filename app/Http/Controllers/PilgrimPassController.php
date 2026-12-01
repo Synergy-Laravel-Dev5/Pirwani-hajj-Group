@@ -90,7 +90,8 @@ class PilgrimPassController extends Controller
             'booking.package',
             'booking.hotels',
             'booking.transports',
-            'booking.visas'
+            'booking.visas',
+            'roomAllocations'
         ])->findOrFail($id);
 
         $booking = $person->booking;
@@ -126,7 +127,7 @@ class PilgrimPassController extends Controller
             'client',
             'company',
             'package',
-            'persons',
+            'persons.roomAllocations',
             'hotels',
             'transports',
             'visas'
