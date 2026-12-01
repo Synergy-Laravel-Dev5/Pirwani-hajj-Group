@@ -939,22 +939,32 @@
             return activeCols.length > 0 ? activeCols.join(',') : 'none';
         }
 
-        function updateExportLinksWithColumns() {
-            const colStr = getActiveColumnsString();
+        function syncExportUrl(rawHref) {
+            const url = new URL(rawHref, window.location.href);
+            url.searchParams.set('columns', getActiveColumnsString());
 
+            const filterForm = document.getElementById('filterForm');
+            if (filterForm) {
+                ['maktab', 'location', 'gender'].forEach(field => {
+                    const el = filterForm.querySelector(`[name="${field}"]`);
+                    if (el && el.value) {
+                        url.searchParams.set(field, el.value);
+                    }
+                });
+            }
+            return url.href;
+        }
+
+        function updateExportLinksWithColumns() {
             document.querySelectorAll('a[href*="export-pdf"], .btn-export-pdf, #btnExportPdf').forEach(btn => {
                 try {
-                    const url = new URL(btn.href, window.location.href);
-                    url.searchParams.set('columns', colStr);
-                    btn.href = url.href;
+                    btn.href = syncExportUrl(btn.href);
                 } catch(e) {}
             });
 
             document.querySelectorAll('a[href*="export-excel"], .btn-export-excel, #btnExportExcel').forEach(btn => {
                 try {
-                    const url = new URL(btn.href, window.location.href);
-                    url.searchParams.set('columns', colStr);
-                    btn.href = url.href;
+                    btn.href = syncExportUrl(btn.href);
                 } catch(e) {}
             });
         }
@@ -962,12 +972,13 @@
         document.querySelectorAll('a[href*="export-pdf"], .btn-export-pdf, #btnExportPdf, a[href*="export-excel"], .btn-export-excel, #btnExportExcel').forEach(btn => {
             btn.addEventListener('click', function() {
                 try {
-                    const colStr = getActiveColumnsString();
-                    const url = new URL(this.href, window.location.href);
-                    url.searchParams.set('columns', colStr);
-                    this.href = url.href;
+                    this.href = syncExportUrl(this.href);
                 } catch(e) {}
             });
+        });
+
+        document.querySelectorAll('#filterForm select').forEach(sel => {
+            sel.addEventListener('change', updateExportLinksWithColumns);
         });
 
         function saveColumnPreferences() {
