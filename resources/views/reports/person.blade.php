@@ -132,12 +132,12 @@
                     <p class="text-muted mb-0 small">Official comprehensive manifest of all registered pilgrims, photos, IDs, passports, and Maktab allocations.</p>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
-                    <a href="{{ route('report.person.export-excel', request()->query()) }}" 
+                    <a href="{{ route('report.person.export-excel', request()->query(), false) }}" 
                        class="btn btn-success btn-sm btn-export-excel" id="btnExportExcel"
                        title="Download person manifest as Excel spreadsheet">
                         <i class="mdi mdi-file-excel me-1"></i> Download Excel
                     </a>
-                    <a href="{{ route('report.person.export-pdf', request()->query()) }}" 
+                    <a href="{{ route('report.person.export-pdf', request()->query(), false) }}" 
                        class="btn btn-danger btn-sm btn-export-pdf" id="btnExportPdf"
                        title="Download person manifest as PDF document">
                         <i class="mdi mdi-file-pdf-box me-1"></i> Download PDF
@@ -728,7 +728,7 @@
 
             document.querySelectorAll('a[href*="export-pdf"], .btn-export-pdf, #btnExportPdf').forEach(btn => {
                 try {
-                    const url = new URL(btn.href, window.location.href);
+                    const url = new URL(btn.getAttribute('href'), window.location.href);
                     url.searchParams.set('columns', colStr);
                     btn.href = url.href;
                 } catch(e) {}
@@ -736,21 +736,93 @@
 
             document.querySelectorAll('a[href*="export-excel"], .btn-export-excel, #btnExportExcel').forEach(btn => {
                 try {
-                    const url = new URL(btn.href, window.location.href);
+                    const url = new URL(btn.getAttribute('href'), window.location.href);
                     url.searchParams.set('columns', colStr);
                     btn.href = url.href;
                 } catch(e) {}
             });
         }
 
-        document.querySelectorAll('a[href*="export-pdf"], .btn-export-pdf, #btnExportPdf, a[href*="export-excel"], .btn-export-excel, #btnExportExcel').forEach(btn => {
-            btn.addEventListener('click', function() {
-                try {
-                    const colStr = getActiveColumnsString();
-                    const url = new URL(this.href, window.location.href);
-                    url.searchParams.set('columns', colStr);
-                    this.href = url.href;
-                } catch(e) {}
+        async function triggerPersonExportDownload(btn, isPdf) {
+            if (btn.dataset.downloading === '1') {
+                return;
+            }
+            btn.dataset.downloading = '1';
+
+            const origHtml = btn.innerHTML;
+            btn.classList.add('disabled');
+            btn.setAttribute('aria-disabled', 'true');
+            btn.innerHTML = isPdf
+                ? '<i class="mdi mdi-loading mdi-spin me-1"></i> Generating PDF...'
+                : '<i class="mdi mdi-loading mdi-spin me-1"></i> Generating Excel...';
+
+            try {
+                const colStr = getActiveColumnsString();
+                const url = new URL(btn.getAttribute('href') || btn.href, window.location.href);
+                url.searchParams.set('columns', colStr);
+
+                const response = await fetch(url.href, {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                });
+
+                const contentType = response.headers.get('Content-Type') || '';
+                const disposition = response.headers.get('Content-Disposition') || '';
+
+                if (!response.ok || (contentType.includes('text/html') && !disposition)) {
+                    throw new Error('Export failed with HTTP ' + response.status);
+                }
+
+                let filename = isPdf ? 'Official_Person_Manifest.pdf' : 'Official_Person_Manifest.xlsx';
+                const utf8Match = disposition.match(/filename\*\s*=\s*UTF-8''([^;]+)/i);
+                const basicMatch = disposition.match(/filename\s*=\s*"?([^";]+)"?/i);
+                if (utf8Match && utf8Match[1]) {
+                    filename = decodeURIComponent(utf8Match[1].trim());
+                } else if (basicMatch && basicMatch[1]) {
+                    filename = basicMatch[1].trim();
+                }
+
+                const blob = await response.blob();
+                if (!blob || blob.size === 0) {
+                    throw new Error('Generated export file was empty.');
+                }
+
+                const blobUrl = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = blobUrl;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => window.URL.revokeObjectURL(blobUrl), 10000);
+            } catch (err) {
+                console.error('Person report export error:', err);
+                const msg = (err && err.message) ? err.message : 'Unable to download export file.';
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({ icon: 'error', title: 'Download Failed', text: msg });
+                } else {
+                    alert('Download Failed: ' + msg);
+                }
+            } finally {
+                btn.dataset.downloading = '0';
+                btn.innerHTML = origHtml;
+                btn.classList.remove('disabled');
+                btn.removeAttribute('aria-disabled');
+            }
+        }
+
+        document.querySelectorAll('a[href*="export-pdf"], .btn-export-pdf, #btnExportPdf').forEach(btn => {
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                triggerPersonExportDownload(this, true);
+            });
+        });
+
+        document.querySelectorAll('a[href*="export-excel"], .btn-export-excel, #btnExportExcel').forEach(btn => {
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                triggerPersonExportDownload(this, false);
             });
         });
 
