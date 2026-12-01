@@ -2428,10 +2428,101 @@ class RoomingListController extends Controller
             return 7;
         };
 
-        $sortRoomsByType = function (array &$rooms) use ($getRoomTypeRank): void {
-            uasort($rooms, function ($a, $b) use ($getRoomTypeRank) {
-                $rankA = $getRoomTypeRank($a);
-                $rankB = $getRoomTypeRank($b);
+        // Gender rank within a linked booking cluster: Ladies-only rooms first, then Mixed, then Gents-only rooms right below
+        $getRoomGenderRank = function (array $room): int {
+            $hasFemale = false;
+            $hasMale = false;
+            foreach ($room['occupants'] ?? [] as $occ) {
+                $g = strtoupper(trim((string) ($occ['gender'] ?? '')));
+                if ($g === 'FEMALE') {
+                    $hasFemale = true;
+                } elseif ($g === 'MALE') {
+                    $hasMale = true;
+                }
+            }
+            if ($hasFemale && !$hasMale) {
+                return 1;
+            }
+            if ($hasFemale && $hasMale) {
+                return 2;
+            }
+            if (!$hasFemale && $hasMale) {
+                return 3;
+            }
+            return 4;
+        };
+
+        $sortRoomsByType = function (array &$rooms) use ($getRoomTypeRank, $getRoomGenderRank): void {
+            if (count($rooms) <= 1) {
+                return;
+            }
+
+            // Group assigned rooms of the same room type, location, and hotel that share any booking_id
+            // so split-gender rooms (e.g. Ladies room + their Gents room) stay adjacent instead of being split by other bookings.
+            $parent = [];
+            $bookingToRoom = [];
+            $roomRank = [];
+            $roomMinBk = [];
+            $roomGenderRank = [];
+            $origIndex = [];
+            $idxCounter = 0;
+
+            $findRoot = function (string $key) use (&$parent): string {
+                while ($parent[$key] !== $key) {
+                    $parent[$key] = $parent[$parent[$key]];
+                    $key = $parent[$key];
+                }
+                return $key;
+            };
+
+            foreach ($rooms as $k => $r) {
+                $parent[$k] = $k;
+                $origIndex[$k] = $idxCounter++;
+                $rank = $getRoomTypeRank($r);
+                $roomRank[$k] = $rank;
+                $roomMinBk[$k] = !empty($r['booking_ids']) ? min($r['booking_ids']) : PHP_INT_MAX;
+                $roomGenderRank[$k] = $getRoomGenderRank($r);
+
+                if (!empty($r['is_assigned']) && $rank !== 99) {
+                    $subType = ($rank === 7) ? strtolower(trim((string) ($r['room_type'] ?? ''))) : '';
+                    $locKey = strtolower(trim((string) ($r['location'] ?? '')));
+                    $hotelKey = HotelRoomCapacity::normalizeHotelString((string) ($r['hotel_name'] ?? ''));
+                    $scope = "{$rank}|{$subType}|{$locKey}|{$hotelKey}";
+
+                    foreach ($r['booking_ids'] ?? [] as $bId) {
+                        $bInt = (int) $bId;
+                        if ($bInt <= 0) {
+                            continue;
+                        }
+                        $edgeKey = "{$scope}|bk|{$bInt}";
+                        if (isset($bookingToRoom[$edgeKey])) {
+                            $rootA = $findRoot($k);
+                            $rootB = $findRoot($bookingToRoom[$edgeKey]);
+                            if ($rootA !== $rootB) {
+                                $parent[$rootB] = $rootA;
+                            }
+                        } else {
+                            $bookingToRoom[$edgeKey] = $k;
+                        }
+                    }
+                }
+            }
+
+            $roomRoot = [];
+            $clusterMinBk = [];
+            foreach ($rooms as $k => $r) {
+                $root = $findRoot($k);
+                $roomRoot[$k] = $root;
+                if (!isset($clusterMinBk[$root]) || $roomMinBk[$k] < $clusterMinBk[$root]) {
+                    $clusterMinBk[$root] = $roomMinBk[$k];
+                }
+            }
+
+            uksort($rooms, function ($ka, $kb) use ($rooms, $roomRank, $roomRoot, $clusterMinBk, $roomGenderRank, $roomMinBk, $origIndex) {
+                $a = $rooms[$ka];
+                $b = $rooms[$kb];
+                $rankA = $roomRank[$ka];
+                $rankB = $roomRank[$kb];
                 if ($rankA !== $rankB) {
                     return $rankA <=> $rankB;
                 }
@@ -2441,12 +2532,26 @@ class RoomingListController extends Controller
                         return $typeCmp;
                     }
                 }
-                $minBkA = !empty($a['booking_ids']) ? min($a['booking_ids']) : PHP_INT_MAX;
-                $minBkB = !empty($b['booking_ids']) ? min($b['booking_ids']) : PHP_INT_MAX;
-                if ($minBkA !== $minBkB) {
-                    return $minBkA <=> $minBkB;
+                $cBkA = $clusterMinBk[$roomRoot[$ka]] ?? PHP_INT_MAX;
+                $cBkB = $clusterMinBk[$roomRoot[$kb]] ?? PHP_INT_MAX;
+                if ($cBkA !== $cBkB) {
+                    return $cBkA <=> $cBkB;
                 }
-                return strnatcasecmp($a['room_number'] ?? '', $b['room_number'] ?? '');
+                if ($roomRoot[$ka] === $roomRoot[$kb]) {
+                    $gA = $roomGenderRank[$ka];
+                    $gB = $roomGenderRank[$kb];
+                    if ($gA !== $gB) {
+                        return $gA <=> $gB;
+                    }
+                }
+                if ($roomMinBk[$ka] !== $roomMinBk[$kb]) {
+                    return $roomMinBk[$ka] <=> $roomMinBk[$kb];
+                }
+                $roomCmp = strnatcasecmp($a['room_number'] ?? '', $b['room_number'] ?? '');
+                if ($roomCmp !== 0) {
+                    return $roomCmp;
+                }
+                return $origIndex[$ka] <=> $origIndex[$kb];
             });
         };
 
