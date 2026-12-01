@@ -224,6 +224,26 @@
             background-color: #ffffff !important;
             letter-spacing: 0.4px;
         }
+        .merged-box-mid td.room-typ-cell,
+        .merged-box-mid td.room-no-cell {
+            border-top: none !important;
+            border-bottom: none !important;
+        }
+        .merged-box-top td.room-typ-cell,
+        .merged-box-top td.room-no-cell {
+            border-top: 1.5px solid #000 !important;
+            border-bottom: none !important;
+        }
+        .merged-box-bot td.room-typ-cell,
+        .merged-box-bot td.room-no-cell {
+            border-top: none !important;
+            border-bottom: 1.5px solid #000 !important;
+        }
+        .merged-box-single td.room-typ-cell,
+        .merged-box-single td.room-no-cell {
+            border-top: 1.5px solid #000 !important;
+            border-bottom: 1.5px solid #000 !important;
+        }
         .gender-male {
             color: #1e3a8a;
             font-weight: bold;
@@ -366,32 +386,31 @@
                 @if($showCol('gender')) <th style="width: {{ $getColWidth('gender') }};">GENDER</th> @endif
             </tr>
         </thead>
-        <tbody>
-            @php $globalSr = 1; @endphp
-            @forelse(($groupedRooms ?? $rooms ?? []) as $room)
-                @php
-                    $occupants      = array_values($room['occupants'] ?? []);
-                    $totalOccupants = count($occupants);
-                    $rowspan        = max(1, $totalOccupants);
+        @php $globalSr = 1; @endphp
+        @forelse(($groupedRooms ?? $rooms ?? []) as $room)
+            @php
+                $occupants      = array_values($room['occupants'] ?? []);
+                $totalOccupants = count($occupants);
+                $midIdx         = ($totalOccupants > 0) ? (int) floor(($totalOccupants - 1) / 2) : 0;
 
-                    $rawNum       = trim($room['room_number'] ?? '');
-                    $isPending    = ($rawNum === 'PENDING' || $rawNum === 'UNASSIGNED' || empty($rawNum));
-                    $roomDisplayNo = $isPending ? 'PENDING' : (str_starts_with(strtoupper($rawNum), 'R') ? strtoupper($rawNum) : ('R' . $rawNum));
+                $rawNum       = trim($room['room_number'] ?? '');
+                $isPending    = ($rawNum === 'PENDING' || $rawNum === 'UNASSIGNED' || empty($rawNum));
+                $roomDisplayNo = $isPending ? 'PENDING' : (str_starts_with(strtoupper($rawNum), 'R') ? strtoupper($rawNum) : ('R' . $rawNum));
 
-                    $isAllocated = !empty($room['is_assigned']);
-                    $rawRoomType = trim($room['room_type'] ?? '');
-                    if ($isAllocated && !empty($rawRoomType)) {
-                        $roomTypeDisplay = strtoupper($rawRoomType);
-                        if (in_array(strtolower($roomTypeDisplay), ['sharing', '6', 'six-bed', '6-bed'])) {
-                            $roomTypeDisplay = 'SIX';
-                        }
-                    } else {
-                        $roomTypeDisplay = '—';
+                $isAllocated = !empty($room['is_assigned']);
+                $rawRoomType = trim($room['room_type'] ?? '');
+                if ($isAllocated && !empty($rawRoomType)) {
+                    $roomTypeDisplay = strtoupper($rawRoomType);
+                    if (in_array(strtolower($roomTypeDisplay), ['sharing', '6', 'six-bed', '6-bed'])) {
+                        $roomTypeDisplay = 'SIX';
                     }
-                @endphp
-
+                } else {
+                    $roomTypeDisplay = '—';
+                }
+            @endphp
+            <tbody @if($totalOccupants <= 10) style="page-break-inside: avoid;" @endif>
                 @if($totalOccupants === 0)
-                    <tr class="room-divider-top">
+                    <tr class="room-divider-top merged-box-single">
                         @if($showCol('sr')) <td style="text-align: center; color: #777;">{{ $globalSr++ }}</td> @endif
                         @if($showCol('picture')) <td style="text-align: center; color: #777;">—</td> @endif
                         @if($showCol('hajj-id')) <td style="text-align: center; color: #777;">—</td> @endif
@@ -435,8 +454,17 @@
                                 }
                             }
                             $isFemale = strtoupper($occ['gender'] ?? 'MALE') === 'FEMALE';
+                            if ($totalOccupants === 1) {
+                                $boxPosClass = 'merged-box-single';
+                            } elseif ($oIdx === 0) {
+                                $boxPosClass = 'merged-box-top';
+                            } elseif ($oIdx === $totalOccupants - 1) {
+                                $boxPosClass = 'merged-box-bot';
+                            } else {
+                                $boxPosClass = 'merged-box-mid';
+                            }
                         @endphp
-                        <tr class="{{ $oIdx === 0 ? 'room-divider-top' : 'room-sub-row' }} {{ $isPending ? 'pending-row' : '' }}">
+                        <tr class="{{ $oIdx === 0 ? 'room-divider-top' : 'room-sub-row' }} {{ $boxPosClass }} {{ $isPending ? 'pending-row' : '' }}">
                             @if($showCol('sr')) <td style="text-align: center; font-weight: bold;">{{ $globalSr++ }}</td> @endif
                             @if($showCol('picture'))
                                 <td style="text-align: center; padding: 1.5px;">
@@ -484,14 +512,18 @@
                             @if($showCol('booking-no')) <td style="text-align: center; font-weight: bold;">{{ $occ['booking_number'] ?? ($occ['booking_id'] ?? '—') }}</td> @endif
                             @if($showCol('client')) <td style="text-align: left; padding-left: 3px;">{{ $occ['client_name'] ?? '—' }}</td> @endif
 
-                            @if($oIdx === 0)
-                                @if($showCol('room-typ'))
-                                    <td rowspan="{{ $rowspan }}" class="room-typ-cell">
+                            @if($showCol('room-typ'))
+                                <td class="room-typ-cell">
+                                    @if($oIdx === $midIdx)
                                         {{ $roomTypeDisplay }}
-                                    </td>
-                                @endif
-                                @if($showCol('room-no'))
-                                    <td rowspan="{{ $rowspan }}" class="room-no-cell">
+                                    @else
+                                        &nbsp;
+                                    @endif
+                                </td>
+                            @endif
+                            @if($showCol('room-no'))
+                                <td class="room-no-cell">
+                                    @if($oIdx === $midIdx)
                                         @if($isPending)
                                             <span class="pending-badge">PENDING</span>
                                             <div style="font-size: 6.5px; color: #475569; font-weight: bold; margin-top: 2px;">{{ $totalOccupants }} Pax</div>
@@ -501,8 +533,10 @@
                                                 <div style="font-size: 6.5px; color: #475569; font-weight: normal; margin-top: 1px;">{{ $room['occupied_beds'] }}/{{ $room['total_capacity'] }} Booked</div>
                                             @endif
                                         @endif
-                                    </td>
-                                @endif
+                                    @else
+                                        &nbsp;
+                                    @endif
+                                </td>
                             @endif
 
                             @if($showCol('gender'))
@@ -513,14 +547,16 @@
                         </tr>
                     @endforeach
                 @endif
-            @empty
+            </tbody>
+        @empty
+            <tbody>
                 <tr>
                     <td colspan="{{ $colCount }}" style="text-align: center; padding: 25px; color: #777;">
                         No room allocation records found matching the criteria.
                     </td>
                 </tr>
-            @endforelse
-        </tbody>
+            </tbody>
+        @endforelse
     </table>
 
 </body>

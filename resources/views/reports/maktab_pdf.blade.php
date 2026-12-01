@@ -369,57 +369,55 @@
                             @if($showCol('passport-doi')) <td class="center">{{ $doiStr }}</td> @endif
                             @if($showCol('passport-exp')) <td class="center">{{ $expStr }}</td> @endif
 
-                            @if($occIdx === 0)
-                                @if($showCol('hotel'))
-                                    <td rowspan="{{ $rowspan }}" style="padding-left: 5px;">
-                                        @if($isAllLoc)
-                                            @foreach($allStays as $st)
-                                                <div style="margin-bottom: 1px;">
-                                                    <strong>{{ strtoupper($st->location ?: 'LOC') }}:</strong>
-                                                    {{ strtoupper($st->hotel_name ?: 'Hotel') }}
-                                                </div>
-                                            @endforeach
-                                        @else
-                                            <strong style="text-transform: uppercase;">{{ $stay->hotel_name ?: 'Hotel Not Specified' }}</strong>
-                                            <div style="font-size: 7px; color: #555;">Location: {{ strtoupper($stay->location ?: 'Location') }}</div>
-                                        @endif
-                                    </td>
-                                @endif
-                                @if($showCol('room'))
-                                    <td rowspan="{{ $rowspan }}" class="center">
-                                        @if($isAllLoc)
-                                            @foreach($allStays as $st)
-                                                <div>{{ ucfirst($st->room_type ?: 'Standard') }} ({{ $st->no_of_rooms ?: 1 }} R)</div>
-                                            @endforeach
-                                        @else
-                                            <strong>{{ ucfirst($stay->room_type ?: 'Standard') }}</strong>
-                                            <div style="font-size: 7px; color: #555;">{{ $stay->no_of_rooms ?: 1 }} Room(s)</div>
-                                        @endif
-                                    </td>
-                                @endif
-                                @if($showCol('maktab'))
-                                    <td rowspan="{{ $rowspan }}" class="center">
-                                        <span class="{{ $isMaktabA ? 'maktab-badge-a' : 'maktab-badge-c' }}">
-                                            {{ $campName }}
-                                        </span>
-                                    </td>
-                                @endif
-                                @if($showCol('package'))
-                                    <td rowspan="{{ $rowspan }}" style="padding-left: 5px;">
-                                        <span class="fw-bold">{{ $pkgTitle }}</span>
-                                    </td>
-                                @endif
-                                @if($showCol('voucher'))
-                                    <td rowspan="{{ $rowspan }}" class="center fw-bold">{{ $voucherNo }}</td>
-                                @endif
-                                @if($showCol('client'))
-                                    <td rowspan="{{ $rowspan }}" style="padding-left: 4px;">{{ $clientName }}</td>
-                                @endif
-                                @if($showCol('status'))
-                                    <td rowspan="{{ $rowspan }}" class="center">
-                                        <span style="font-size: 7.5px; font-weight: bold; color: #2563eb;">{{ $statusText }}</span>
-                                    </td>
-                                @endif
+                            @if($showCol('hotel'))
+                                <td style="padding-left: 5px;">
+                                    @if($isAllLoc)
+                                        @foreach($allStays as $st)
+                                            <div style="margin-bottom: 1px;">
+                                                <strong>{{ strtoupper($st->location ?: 'LOC') }}:</strong>
+                                                {{ strtoupper($st->hotel_name ?: 'Hotel') }}
+                                            </div>
+                                        @endforeach
+                                    @else
+                                        <strong style="text-transform: uppercase;">{{ $stay->hotel_name ?: 'Hotel Not Specified' }}</strong>
+                                        <div style="font-size: 7px; color: #555;">Location: {{ strtoupper($stay->location ?: 'Location') }}</div>
+                                    @endif
+                                </td>
+                            @endif
+                            @if($showCol('room'))
+                                <td class="center">
+                                    @if($isAllLoc)
+                                        @foreach($allStays as $st)
+                                            <div>{{ ucfirst($st->room_type ?: 'Standard') }} ({{ $st->no_of_rooms ?: 1 }} R)</div>
+                                        @endforeach
+                                    @else
+                                        <strong>{{ ucfirst($stay->room_type ?: 'Standard') }}</strong>
+                                        <div style="font-size: 7px; color: #555;">{{ $stay->no_of_rooms ?: 1 }} Room(s)</div>
+                                    @endif
+                                </td>
+                            @endif
+                            @if($showCol('maktab'))
+                                <td class="center">
+                                    <span class="{{ $isMaktabA ? 'maktab-badge-a' : 'maktab-badge-c' }}">
+                                        {{ $campName }}
+                                    </span>
+                                </td>
+                            @endif
+                            @if($showCol('package'))
+                                <td style="padding-left: 5px;">
+                                    <span class="fw-bold">{{ $pkgTitle }}</span>
+                                </td>
+                            @endif
+                            @if($showCol('voucher'))
+                                <td class="center fw-bold">{{ $voucherNo }}</td>
+                            @endif
+                            @if($showCol('client'))
+                                <td style="padding-left: 4px;">{{ $clientName }}</td>
+                            @endif
+                            @if($showCol('status'))
+                                <td class="center">
+                                    <span style="font-size: 7.5px; font-weight: bold; color: #2563eb;">{{ $statusText }}</span>
+                                </td>
                             @endif
                         </tr>
                     @endforeach

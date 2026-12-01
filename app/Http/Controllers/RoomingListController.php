@@ -93,7 +93,10 @@ class RoomingListController extends Controller
                 if (!empty($room['occupants'])) {
                     foreach ($room['occupants'] as &$occ) {
                         if (!empty($occ['photo'])) {
-                            $occ['photo'] = $this->getFastThumbnail($occ['photo'], $thumbDir, 120, 140);
+                            $thumb = $this->getFastThumbnail($occ['photo'], $thumbDir, 120, 140);
+                            if ($thumb) {
+                                $occ['photo'] = $thumb;
+                            }
                         }
                     }
                 }
@@ -367,7 +370,7 @@ class RoomingListController extends Controller
     </border>
   </borders>
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellXfs count="22">
+  <cellXfs count="23">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
     <!-- 1: Title Navy/Gold -->
     <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
@@ -407,10 +410,12 @@ class RoomingListController extends Controller
     <xf numFmtId="0" fontId="6" fillId="7" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
     <!-- 19: Female Pending Row -->
     <xf numFmtId="0" fontId="7" fillId="7" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
-    <!-- 20: Room No Assigned Red -->
+    <!-- 20: Room No Assigned Red (White cell matching Web View & PDF) -->
     <xf numFmtId="0" fontId="8" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
-    <!-- 21: Room No Pending Amber Badge -->
-    <xf numFmtId="0" fontId="9" fillId="8" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <!-- 21: Room No Pending Amber Text on White Cell (matching Web View & PDF) -->
+    <xf numFmtId="0" fontId="9" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <!-- 22: HB Dark Badge (White bold on #1E293B matching Web View & PDF) -->
+    <xf numFmtId="0" fontId="5" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
   </cellXfs>
 </styleSheet>');
 
@@ -452,40 +457,71 @@ class RoomingListController extends Controller
             $rowsXml .= '<row r="5" ht="22" customHeight="1">' . $row5Cells . '</row>';
             $rowsXml .= '<row r="6" ht="10" customHeight="1"/>';
 
-            // Room Type Breakdown Summary Table (matching PDF)
+            // Room Type Breakdown Summary Table (full table width, matching PDF)
             $curRow = 7;
             $roomTypeSummary = $data['roomTypeSummary'] ?? [];
             if (!empty($roomTypeSummary)) {
-                $sumCols = min(5, $colCount);
-                $sumEndLetter = $this->colLetter($sumCols);
-                $rowsXml .= '<row r="' . $curRow . '" ht="20" customHeight="1">'
-                    . '<c r="A' . $curRow . '" s="5" t="inlineStr"><is><t>ROOM CATEGORY</t></is></c>'
-                    . ($sumCols >= 2 ? '<c r="B' . $curRow . '" s="5" t="inlineStr"><is><t>ALLOCATED ROOMS</t></is></c>' : '')
-                    . ($sumCols >= 3 ? '<c r="C' . $curRow . '" s="5" t="inlineStr"><is><t>ALLOCATED PAX</t></is></c>' : '')
-                    . ($sumCols >= 4 ? '<c r="D' . $curRow . '" s="5" t="inlineStr"><is><t>PENDING PAX</t></is></c>' : '')
-                    . ($sumCols >= 5 ? '<c r="E' . $curRow . '" s="5" t="inlineStr"><is><t>TOTAL PILGRIMS (PAX)</t></is></c>' : '')
-                    . '</row>';
+                $sumColCount = min(5, $colCount);
+                $sumStep = $colCount / $sumColCount;
+                $sumSpans = [];
+                for ($si = 0; $si < $sumColCount; $si++) {
+                    $sIdx = (int) floor($si * $sumStep) + 1;
+                    $eIdx = ($si === $sumColCount - 1) ? $colCount : (int) floor(($si + 1) * $sumStep);
+                    if ($eIdx < $sIdx) {
+                        $eIdx = $sIdx;
+                    }
+                    $sumSpans[] = [$this->colLetter($sIdx), $this->colLetter($eIdx)];
+                }
+
+                $sumLabels = ['ROOM CATEGORY', 'ALLOCATED ROOMS', 'ALLOCATED PAX', 'PENDING PAX', 'TOTAL PILGRIMS (PAX)'];
+                $sumHeaderCells = '';
+                foreach ($sumSpans as $si => [$sL, $eL]) {
+                    if ($sL !== $eL) {
+                        $mergeCells[] = "{$sL}{$curRow}:{$eL}{$curRow}";
+                    }
+                    $sumHeaderCells .= '<c r="' . $sL . $curRow . '" s="5" t="inlineStr"><is><t>' . $sumLabels[$si] . '</t></is></c>';
+                }
+                $rowsXml .= '<row r="' . $curRow . '" ht="20" customHeight="1">' . $sumHeaderCells . '</row>';
                 $curRow++;
 
                 foreach ($roomTypeSummary as $key => $sum) {
                     if (($sum['total_pax'] ?? 0) > 0 || ($sum['assigned_rooms'] ?? 0) > 0) {
-                        $rowsXml .= '<row r="' . $curRow . '" ht="18" customHeight="1">'
-                            . '<c r="A' . $curRow . '" s="11" t="inlineStr"><is><t>' . $xmlEscape($sum['name'] ?? $key) . '</t></is></c>'
-                            . ($sumCols >= 2 ? '<c r="B' . $curRow . '" s="10" t="inlineStr"><is><t>' . (int) ($sum['assigned_rooms'] ?? 0) . '</t></is></c>' : '')
-                            . ($sumCols >= 3 ? '<c r="C' . $curRow . '" s="10" t="inlineStr"><is><t>' . (int) ($sum['assigned_pax'] ?? 0) . '</t></is></c>' : '')
-                            . ($sumCols >= 4 ? '<c r="D' . $curRow . '" s="8" t="inlineStr"><is><t>' . (int) ($sum['pending_pax'] ?? 0) . '</t></is></c>' : '')
-                            . ($sumCols >= 5 ? '<c r="E' . $curRow . '" s="10" t="inlineStr"><is><t>' . (int) ($sum['total_pax'] ?? 0) . '</t></is></c>' : '')
-                            . '</row>';
+                        $vals = [
+                            $sum['name'] ?? $key,
+                            (string) ((int) ($sum['assigned_rooms'] ?? 0)),
+                            (string) ((int) ($sum['assigned_pax'] ?? 0)),
+                            (string) ((int) ($sum['pending_pax'] ?? 0)),
+                            (string) ((int) ($sum['total_pax'] ?? 0)),
+                        ];
+                        $sCells = '';
+                        foreach ($sumSpans as $si => [$sL, $eL]) {
+                            if ($sL !== $eL) {
+                                $mergeCells[] = "{$sL}{$curRow}:{$eL}{$curRow}";
+                            }
+                            $sId = ($si === 0) ? 11 : (($si === 3) ? 8 : 10);
+                            $sCells .= '<c r="' . $sL . $curRow . '" s="' . $sId . '" t="inlineStr"><is><t>' . $xmlEscape($vals[$si]) . '</t></is></c>';
+                        }
+                        $rowsXml .= '<row r="' . $curRow . '" ht="18" customHeight="1">' . $sCells . '</row>';
                         $curRow++;
                     }
                 }
-                $rowsXml .= '<row r="' . $curRow . '" ht="20" customHeight="1">'
-                    . '<c r="A' . $curRow . '" s="7" t="inlineStr"><is><t>GRAND TOTAL</t></is></c>'
-                    . ($sumCols >= 2 ? '<c r="B' . $curRow . '" s="6" t="inlineStr"><is><t>' . number_format($data['totalAssignedRoomsCount'] ?? 0) . '</t></is></c>' : '')
-                    . ($sumCols >= 3 ? '<c r="C' . $curRow . '" s="6" t="inlineStr"><is><t>' . number_format($data['roomTypeSummaryGrand']['assigned_pax'] ?? 0) . '</t></is></c>' : '')
-                    . ($sumCols >= 4 ? '<c r="D' . $curRow . '" s="6" t="inlineStr"><is><t>' . number_format($data['unassignedPilgrimsCount'] ?? 0) . '</t></is></c>' : '')
-                    . ($sumCols >= 5 ? '<c r="E' . $curRow . '" s="6" t="inlineStr"><is><t>' . number_format($data['totalBedsOccupied'] ?? 0) . '</t></is></c>' : '')
-                    . '</row>';
+
+                $grandVals = [
+                    'GRAND TOTAL',
+                    number_format($data['totalAssignedRoomsCount'] ?? 0),
+                    number_format($data['roomTypeSummaryGrand']['assigned_pax'] ?? 0),
+                    number_format($data['unassignedPilgrimsCount'] ?? 0),
+                    number_format($data['totalBedsOccupied'] ?? 0),
+                ];
+                $gCells = '';
+                foreach ($sumSpans as $si => [$sL, $eL]) {
+                    if ($sL !== $eL) {
+                        $mergeCells[] = "{$sL}{$curRow}:{$eL}{$curRow}";
+                    }
+                    $sId = ($si === 0) ? 7 : 6;
+                    $gCells .= '<c r="' . $sL . $curRow . '" s="' . $sId . '" t="inlineStr"><is><t>' . $xmlEscape($grandVals[$si]) . '</t></is></c>';
+                }
+                $rowsXml .= '<row r="' . $curRow . '" ht="20" customHeight="1">' . $gCells . '</row>';
                 $curRow++;
                 $rowsXml .= '<row r="' . $curRow . '" ht="10" customHeight="1"/>';
                 $curRow++;
@@ -670,7 +706,11 @@ class RoomingListController extends Controller
             case 'hajj-id':
                 return '<c r="' . $cLetter . $row . '" s="' . (10 + $pOffset) . '" t="inlineStr"><is><t>' . $xmlEscape(!empty($occ['hajj_id']) ? strtoupper($occ['hajj_id']) : '—') . '</t></is></c>';
             case 'hb':
-                return '<c r="' . $cLetter . $row . '" s="' . (10 + $pOffset) . '" t="inlineStr"><is><t>' . $xmlEscape(!empty($occ['hb_number']) ? strtoupper($occ['hb_number']) : '—') . '</t></is></c>';
+                $hbVal = !empty($occ['hb_number']) ? strtoupper((string) $occ['hb_number']) : '';
+                if ($hbVal !== '') {
+                    return '<c r="' . $cLetter . $row . '" s="22" t="inlineStr"><is><t>' . $xmlEscape($hbVal) . '</t></is></c>';
+                }
+                return '<c r="' . $cLetter . $row . '" s="' . (10 + $pOffset) . '" t="inlineStr"><is><t>—</t></is></c>';
             case 'name':
                 $val = $occ ? strtoupper((string) ($occ['name'] ?? '—')) : '(Empty Room - ' . ($room['total_capacity'] ?? 0) . ' Beds Available)';
                 return '<c r="' . $cLetter . $row . '" s="' . (11 + $pOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($val) . '</t></is></c>';
@@ -744,7 +784,7 @@ class RoomingListController extends Controller
                 .pending-row { background-color: #FFEDD5; }
                 .room-typ-cell { background-color: #FFFFFF; font-weight: bold; text-align: center; }
                 .room-no-assigned { background-color: #FFFFFF; color: #C00000; font-weight: bold; text-align: center; }
-                .room-no-pending { background-color: #FEF3C7; color: #92400E; font-weight: bold; text-align: center; }
+                .room-no-pending { background-color: #FFFFFF; color: #92400E; font-weight: bold; text-align: center; }
                 .gender-male { color: #1E3A8A; font-weight: bold; }
                 .gender-female { color: #9D174D; font-weight: bold; }
             </style></head><body><table><colgroup>';
@@ -904,94 +944,113 @@ class RoomingListController extends Controller
         ]);
     }
 
-    /**
-     * Helper to create or fetch a lightweight cached thumbnail for high-speed rendering in PDF/Excel
-     */
-    private function getFastThumbnail(?string $photoPath, string $thumbDir, int $maxW = 120, int $maxH = 140): ?string
+    private function resolvePhotoPath(?string $photoPath): ?string
     {
         if (empty($photoPath)) {
             return null;
         }
-
         $clean = ltrim($photoPath, '/\\');
-        $fullPath = null;
-        if (file_exists(public_path($clean))) {
-            $fullPath = public_path($clean);
-        } elseif (file_exists($photoPath)) {
-            $fullPath = $photoPath;
+        $candidates = [
+            public_path($clean),
+            $clean,
+            $photoPath,
+            public_path('uploads/' . $clean),
+            public_path('storage/' . $clean),
+            storage_path('app/public/' . $clean),
+            storage_path('app/' . $clean),
+            base_path($clean),
+        ];
+        foreach ($candidates as $cand) {
+            if (!empty($cand) && file_exists($cand) && is_file($cand)) {
+                return $cand;
+            }
         }
+        return null;
+    }
 
-        if (!$fullPath || !file_exists($fullPath)) {
+    /**
+     * Helper to create or fetch a lightweight cached JPEG thumbnail for high-speed rendering in PDF/Excel.
+     * Converts .jfif / .webp / .png / oversized photos into cached .jpg thumbnails so DomPDF & Excel never drop them.
+     */
+    private function getFastThumbnail(?string $photoPath, string $thumbDir, int $maxW = 120, int $maxH = 140): ?string
+    {
+        $fullPath = $this->resolvePhotoPath($photoPath);
+        if (!$fullPath) {
             return null;
         }
 
-        $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
-        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif'])) {
-            return null;
+        $ext       = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
+        $supported = ['jpg', 'jpeg', 'jfif', 'pjpeg', 'pjp', 'png', 'webp', 'gif', 'bmp'];
+        if (!in_array($ext, $supported, true)) {
+            return $fullPath;
         }
 
-        $mtime = filemtime($fullPath);
-        $fileSize = filesize($fullPath);
-        $hash = md5($fullPath . '_' . $mtime . "_{$maxW}x{$maxH}");
+        $mtime     = filemtime($fullPath);
+        $fileSize  = filesize($fullPath);
+        $hash      = md5($fullPath . '_' . $mtime . "_{$maxW}x{$maxH}");
         $thumbPath = $thumbDir . '/' . $hash . '.jpg';
 
         if (file_exists($thumbPath) && filesize($thumbPath) > 0) {
             return $thumbPath;
         }
 
-        // If original file is already very small (<= 25KB), directly use it to avoid expensive GD processing
-        if ($fileSize <= 25600 && in_array($ext, ['jpg', 'jpeg'])) {
+        // Only skip GD if it is ALREADY a small standard .jpg/.jpeg (never skip .jfif/.webp so DomPDF gets a .jpg)
+        if ($fileSize <= 25600 && in_array($ext, ['jpg', 'jpeg'], true)) {
             return $fullPath;
         }
 
-        $info = @getimagesize($fullPath);
-        if (!$info) {
-            return null;
-        }
+        try {
+            $info      = @getimagesize($fullPath);
+            $imageType = $info ? ($info[2] ?? null) : null;
+            $srcImg    = null;
 
-        $w = $info[0];
-        $h = $info[1];
-        if ($w <= 0 || $h <= 0) {
-            return null;
-        }
-
-        $ratio = min($maxW / $w, $maxH / $h, 1.0);
-        $newW = max(1, (int)round($w * $ratio));
-        $newH = max(1, (int)round($h * $ratio));
-
-        $srcImg = null;
-        switch ($info[2]) {
-            case IMAGETYPE_JPEG:
+            if ($imageType === IMAGETYPE_JPEG || in_array($ext, ['jpg', 'jpeg', 'jfif', 'pjpeg', 'pjp'], true)) {
                 $srcImg = @imagecreatefromjpeg($fullPath);
-                break;
-            case IMAGETYPE_PNG:
+            } elseif ($imageType === IMAGETYPE_PNG || $ext === 'png') {
                 $srcImg = @imagecreatefrompng($fullPath);
-                break;
-            case IMAGETYPE_WEBP:
+            } elseif ($imageType === IMAGETYPE_WEBP || $ext === 'webp') {
                 $srcImg = function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($fullPath) : null;
-                break;
-            case IMAGETYPE_GIF:
+            } elseif ($imageType === IMAGETYPE_GIF || $ext === 'gif') {
                 $srcImg = @imagecreatefromgif($fullPath);
-                break;
-            default:
-                return null;
+            } elseif ((defined('IMAGETYPE_BMP') && $imageType === IMAGETYPE_BMP) || $ext === 'bmp') {
+                $srcImg = function_exists('imagecreatefrombmp') ? @imagecreatefrombmp($fullPath) : null;
+            }
+
+            if (!$srcImg && function_exists('imagecreatefromstring')) {
+                $rawContent = @file_get_contents($fullPath);
+                if ($rawContent) {
+                    $srcImg = @imagecreatefromstring($rawContent);
+                }
+            }
+
+            if (!$srcImg) {
+                return $fullPath;
+            }
+
+            $w = imagesx($srcImg);
+            $h = imagesy($srcImg);
+            if ($w <= 0 || $h <= 0) {
+                imagedestroy($srcImg);
+                return $fullPath;
+            }
+
+            $ratio  = min($maxW / $w, $maxH / $h, 1.0);
+            $newW   = max(1, (int) round($w * $ratio));
+            $newH   = max(1, (int) round($h * $ratio));
+            $dstImg = imagecreatetruecolor($newW, $newH);
+            $white  = imagecolorallocate($dstImg, 255, 255, 255);
+            imagefilledrectangle($dstImg, 0, 0, $newW, $newH, $white);
+
+            imagecopyresampled($dstImg, $srcImg, 0, 0, 0, 0, $newW, $newH, $w, $h);
+            imagejpeg($dstImg, $thumbPath, 80);
+
+            imagedestroy($srcImg);
+            imagedestroy($dstImg);
+
+            return file_exists($thumbPath) ? $thumbPath : $fullPath;
+        } catch (\Throwable $e) {
+            return $fullPath;
         }
-
-        if (!$srcImg) {
-            return null;
-        }
-
-        $dstImg = imagecreatetruecolor($newW, $newH);
-        $white = imagecolorallocate($dstImg, 255, 255, 255);
-        imagefilledrectangle($dstImg, 0, 0, $newW, $newH, $white);
-
-        imagecopyresampled($dstImg, $srcImg, 0, 0, 0, 0, $newW, $newH, $w, $h);
-        imagejpeg($dstImg, $thumbPath, 80);
-
-        imagedestroy($srcImg);
-        imagedestroy($dstImg);
-
-        return $thumbPath;
     }
 
     /**
