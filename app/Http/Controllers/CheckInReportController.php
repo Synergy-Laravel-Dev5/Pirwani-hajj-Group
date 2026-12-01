@@ -287,8 +287,8 @@ class CheckInReportController extends Controller
         }
 
         $xmlStr = fn($val) => htmlspecialchars((string) $val, ENT_XML1, 'UTF-8');
-        $lastColIdx = count($activeCols) - 1;
-        $lastColLetter = $this->colLetter($lastColIdx);
+        $colCount = count($activeCols);
+        $lastColLetter = $this->colLetter($colCount);
         $colPosByKey = [];
         $idxCounter = 0;
         foreach (array_keys($activeCols) as $k) {
@@ -310,7 +310,7 @@ class CheckInReportController extends Controller
             : 'PIRWANI HAJJ GROUP — HOTEL CHECK-IN & GUEST MANIFEST REPORT';
         $rowsXml .= '<row r="1" ht="28" customHeight="1">';
         $rowsXml .= '<c r="A1" t="inlineStr" s="1"><is><t>' . $xmlStr($titleText) . '</t></is></c>';
-        for ($c = 1; $c <= $lastColIdx; $c++) {
+        for ($c = 2; $c <= $colCount; $c++) {
             $rowsXml .= '<c r="' . $this->colLetter($c) . '1" s="1"/>';
         }
         $rowsXml .= '</row>';
@@ -318,7 +318,7 @@ class CheckInReportController extends Controller
         // Row 2: Filter Subtitle
         $rowsXml .= '<row r="2" ht="19" customHeight="1">';
         $rowsXml .= '<c r="A2" t="inlineStr" s="2"><is><t>' . $xmlStr($filterSummary) . '</t></is></c>';
-        for ($c = 1; $c <= $lastColIdx; $c++) {
+        for ($c = 2; $c <= $colCount; $c++) {
             $rowsXml .= '<c r="' . $this->colLetter($c) . '2" s="2"/>';
         }
         $rowsXml .= '</row>';
@@ -334,8 +334,8 @@ class CheckInReportController extends Controller
         ];
         $kpiRowHdr = '<row r="3" ht="16" customHeight="1">';
         $kpiRowVal = '<row r="4" ht="20" customHeight="1">';
-        for ($c = 0; $c < min(count($kpis), $lastColIdx + 1); $c++) {
-            $cl = $this->colLetter($c);
+        for ($c = 0; $c < min(count($kpis), $colCount); $c++) {
+            $cl = $this->colLetter($c + 1);
             $kpiRowHdr .= '<c r="' . $cl . '3" t="inlineStr" s="3"><is><t>' . $xmlStr($kpis[$c]['label']) . '</t></is></c>';
             $kpiRowVal .= '<c r="' . $cl . '4" t="inlineStr" s="4"><is><t>' . $xmlStr($kpis[$c]['val']) . '</t></is></c>';
         }
@@ -348,7 +348,7 @@ class CheckInReportController extends Controller
 
         // Row 6: Table Header
         $rowsXml .= '<row r="6" ht="24" customHeight="1">';
-        $ci = 0;
+        $ci = 1;
         foreach ($activeCols as $k => $cdef) {
             $cl = $this->colLetter($ci++);
             $rowsXml .= '<c r="' . $cl . '6" t="inlineStr" s="' . $cdef['hStyle'] . '"><is><t>' . $xmlStr($cdef['label']) . '</t></is></c>';
@@ -401,7 +401,7 @@ class CheckInReportController extends Controller
 
                 $rowHt = $hasPhotoCol ? '52' : '38';
                 $rowsXml .= '<row r="' . $rowNum . '" ht="' . $rowHt . '" customHeight="1">';
-                $ci = 0;
+                $ci = 1;
                 foreach ($activeCols as $k => $cdef) {
                     $cl = $this->colLetter($ci++);
                     if ($k === 'picture') {
@@ -494,7 +494,7 @@ class CheckInReportController extends Controller
                 if ($paxCount > 1) {
                     foreach ($stayMergedKeys as $mk) {
                         if (isset($colPosByKey[$mk])) {
-                            $cl = $this->colLetter($colPosByKey[$mk]);
+                            $cl = $this->colLetter($colPosByKey[$mk] + 1);
                             $mergeCells[] = $cl . $startRow . ':' . $cl . $endRow;
                         }
                     }
@@ -514,7 +514,7 @@ class CheckInReportController extends Controller
 
                     $rowHt = $hasPhotoCol ? '52' : '30';
                     $rowsXml .= '<row r="' . $rowNum . '" ht="' . $rowHt . '" customHeight="1">';
-                    $cIdx = 0;
+                    $cIdx = 1;
                     foreach ($activeCols as $k => $cdef) {
                         $cl = $this->colLetter($cIdx++);
                         if ($k === 'picture') {

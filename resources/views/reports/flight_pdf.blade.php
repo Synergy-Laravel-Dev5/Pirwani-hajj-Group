@@ -112,6 +112,28 @@
         .booking-sub-row td {
             border-top: 0.5px solid #aaa !important;
         }
+        td.merged-box-top {
+            border-top: 2px solid #000 !important;
+            border-bottom: 1px solid #fff !important;
+            background-color: #fff;
+            vertical-align: middle !important;
+        }
+        td.merged-box-mid {
+            border-top: 1px solid #fff !important;
+            border-bottom: 1px solid #fff !important;
+            background-color: #fff;
+            vertical-align: middle !important;
+        }
+        td.merged-box-bot {
+            border-top: 1px solid #fff !important;
+            border-bottom: 1px solid #000 !important;
+            background-color: #fff;
+            vertical-align: middle !important;
+        }
+        td.merged-box-single {
+            background-color: #fff;
+            vertical-align: middle !important;
+        }
         tr {
             page-break-inside: avoid;
         }
@@ -192,36 +214,36 @@
                 @if($showCol('status')) <th style="width: 62px;">STATUS</th> @endif
             </tr>
         </thead>
-        <tbody>
-            @php $globalSr = 1; @endphp
-            @forelse($bookings as $b)
-                @php
-                    $persons = $b->persons;
-                    $totalPax = $persons->count();
-                    $rowspan = max(1, $totalPax);
+        @php $globalSr = 1; @endphp
+        @forelse($bookings as $b)
+            @php
+                $persons = $b->persons;
+                $totalPax = $persons->count();
+                $midIdx = $totalPax > 0 ? (int) floor(($totalPax - 1) / 2) : 0;
 
-                    $depDate = $b->departure_date ? \Carbon\Carbon::parse($b->departure_date) : null;
-                    $arrDate = $b->arrival_date ? \Carbon\Carbon::parse($b->arrival_date) : null;
-                    $durationDays = ($depDate && $arrDate) ? $depDate->diffInDays($arrDate) : null;
+                $depDate = $b->departure_date ? \Carbon\Carbon::parse($b->departure_date) : null;
+                $arrDate = $b->arrival_date ? \Carbon\Carbon::parse($b->arrival_date) : null;
+                $durationDays = ($depDate && $arrDate) ? $depDate->diffInDays($arrDate) : null;
 
-                    $statusText = 'Pending Flight';
-                    if ($depDate) {
-                        if ($depDate->isToday()) $statusText = 'Departing Today';
-                        elseif ($depDate->isTomorrow()) $statusText = 'Tomorrow';
-                        elseif ($arrDate && $arrDate->isPast()) $statusText = 'Returned';
-                        elseif ($depDate->isPast() && ($arrDate ? $arrDate->isFuture() || $arrDate->isToday() : true)) $statusText = 'Travelling';
-                        elseif ($depDate->isFuture()) $statusText = 'Upcoming (' . $depDate->diffForHumans() . ')';
-                    }
+                $statusText = 'Pending Flight';
+                if ($depDate) {
+                    if ($depDate->isToday()) $statusText = 'Departing Today';
+                    elseif ($depDate->isTomorrow()) $statusText = 'Tomorrow';
+                    elseif ($arrDate && $arrDate->isPast()) $statusText = 'Returned';
+                    elseif ($depDate->isPast() && ($arrDate ? $arrDate->isFuture() || $arrDate->isToday() : true)) $statusText = 'Travelling';
+                    elseif ($depDate->isFuture()) $statusText = 'Upcoming (' . $depDate->diffForHumans() . ')';
+                }
 
-                    $depSector = trim(($b->departure_from ?? '') . ($b->departure_to ? ' → ' . $b->departure_to : ''));
-                    $retSector = trim(($b->arrival_from ?? '') . ($b->arrival_to ? ' → ' . $b->arrival_to : ''));
-                    $pkgTitle = $b->package?->package_title ?? ($b->package?->name ?? '—');
-                    $campVal = $b->camp ?: ($b->package?->camp_category ? 'Maktab ' . $b->package->camp_category : null);
-                    $clientName = $b->client?->name ?? ($b->company?->company_name ?? 'Direct Passenger');
-                    $voucherStr = $b->voucher_number ?: ('UB' . str_pad($b->id, 6, '0', STR_PAD_LEFT));
-                    $bookingNoStr = 'Booking #' . ($b->booking_number ?? $b->id);
-                @endphp
-
+                $depSector = trim(($b->departure_from ?? '') . ($b->departure_to ? ' → ' . $b->departure_to : ''));
+                $retSector = trim(($b->arrival_from ?? '') . ($b->arrival_to ? ' → ' . $b->arrival_to : ''));
+                $pkgTitle = $b->package?->package_title ?? ($b->package?->name ?? '—');
+                $campVal = $b->camp ?: ($b->package?->camp_category ? 'Maktab ' . $b->package->camp_category : null);
+                $clientName = $b->client?->name ?? ($b->company?->company_name ?? 'Direct Passenger');
+                $voucherStr = $b->voucher_number ?: ('UB' . str_pad($b->id, 6, '0', STR_PAD_LEFT));
+                $bookingNoStr = 'Booking #' . ($b->booking_number ?? $b->id);
+                $keepTogether = $totalPax > 1 && $totalPax <= 10;
+            @endphp
+            <tbody @if($keepTogether) style="page-break-inside: avoid;" @endif>
                 @if($totalPax === 0)
                     <tr class="booking-divider-top">
                         @if($showCol('sr')) <td style="text-align: center;">{{ $globalSr++ }}</td> @endif
@@ -240,13 +262,13 @@
                         @if($showCol('passport-exp')) <td style="text-align: center;">—</td> @endif
 
                         @if($showCol('voucher'))
-                            <td style="text-align: center;">
+                            <td class="merged-box-single" style="text-align: center;">
                                 <strong>{{ $voucherStr }}</strong><br>
                                 <span style="font-size: 6.5px; color: #555;">{{ $bookingNoStr }}</span>
                             </td>
                         @endif
                         @if($showCol('dep-flight'))
-                            <td style="text-align: left; padding-left: 4px;">
+                            <td class="merged-box-single" style="text-align: left; padding-left: 4px;">
                                 @if($depDate || !empty($b->departure_flight) || !empty($b->departure_airline))
                                     <strong>{{ trim(implode(' | ', array_filter([$b->departure_airline, $b->departure_flight]))) }}</strong>
                                     @if(!empty($depSector))<br>{{ $depSector }}@endif
@@ -256,9 +278,9 @@
                                 @endif
                             </td>
                         @endif
-                        @if($showCol('dep-pnr')) <td style="text-align: center; font-weight: bold;">{{ $b->departure_pnr ?: '—' }}</td> @endif
+                        @if($showCol('dep-pnr')) <td class="merged-box-single" style="text-align: center; font-weight: bold;">{{ $b->departure_pnr ?: '—' }}</td> @endif
                         @if($showCol('ret-flight'))
-                            <td style="text-align: left; padding-left: 4px;">
+                            <td class="merged-box-single" style="text-align: left; padding-left: 4px;">
                                 @if($arrDate || !empty($b->arrival_flight) || !empty($b->arrival_airline))
                                     <strong>{{ trim(implode(' | ', array_filter([$b->arrival_airline, $b->arrival_flight]))) }}</strong>
                                     @if(!empty($retSector))<br>{{ $retSector }}@endif
@@ -268,9 +290,9 @@
                                 @endif
                             </td>
                         @endif
-                        @if($showCol('ret-pnr')) <td style="text-align: center; font-weight: bold;">{{ $b->arrival_pnr ?: '—' }}</td> @endif
+                        @if($showCol('ret-pnr')) <td class="merged-box-single" style="text-align: center; font-weight: bold;">{{ $b->arrival_pnr ?: '—' }}</td> @endif
                         @if($showCol('duration'))
-                            <td style="text-align: center;">
+                            <td class="merged-box-single" style="text-align: center;">
                                 @if($durationDays !== null)
                                     <strong>{{ $durationDays }} Days</strong><br><span style="font-size: 6.5px; color: #555;">{{ $durationDays - 1 }} Nights</span>
                                 @else
@@ -278,17 +300,21 @@
                                 @endif
                             </td>
                         @endif
-                        @if($showCol('package')) <td style="text-align: left; padding-left: 4px;">{{ $pkgTitle }}</td> @endif
-                        @if($showCol('maktab')) <td style="text-align: center; font-weight: bold;">{{ $campVal ?: '—' }}</td> @endif
-                        @if($showCol('client')) <td style="text-align: left; padding-left: 4px;">{{ $clientName }}</td> @endif
-                        @if($showCol('charges')) <td style="text-align: center;">{{ ($b->flight_charges ?? 0) > 0 ? 'PKR ' . number_format($b->flight_charges) : 'Included' }}</td> @endif
-                        @if($showCol('status')) <td style="text-align: center;">{{ $statusText }}</td> @endif
+                        @if($showCol('package')) <td class="merged-box-single" style="text-align: left; padding-left: 4px;">{{ $pkgTitle }}</td> @endif
+                        @if($showCol('maktab')) <td class="merged-box-single" style="text-align: center; font-weight: bold;">{{ $campVal ?: '—' }}</td> @endif
+                        @if($showCol('client')) <td class="merged-box-single" style="text-align: left; padding-left: 4px;">{{ $clientName }}</td> @endif
+                        @if($showCol('charges')) <td class="merged-box-single" style="text-align: center;">{{ ($b->flight_charges ?? 0) > 0 ? 'PKR ' . number_format($b->flight_charges) : 'Included' }}</td> @endif
+                        @if($showCol('status')) <td class="merged-box-single" style="text-align: center;">{{ $statusText }}</td> @endif
                     </tr>
                 @else
                     @foreach($persons as $oIdx => $person)
                         @php
                             $photoSrc = (!empty($person->thumb_photo) && file_exists($person->thumb_photo)) ? $person->thumb_photo : null;
                             $rawDoi = $person->date_of_issue ?: ($person->passport_issue_date ?? null);
+                            $boxCls = $totalPax === 1
+                                ? 'merged-box-single'
+                                : ($oIdx === 0 ? 'merged-box-top' : ($oIdx === $totalPax - 1 ? 'merged-box-bot' : 'merged-box-mid'));
+                            $isMid = ($oIdx === $midIdx);
                         @endphp
                         <tr class="{{ $oIdx === 0 ? 'booking-divider-top' : 'booking-sub-row' }}">
                             @if($showCol('sr')) <td style="text-align: center; font-weight: bold;">{{ $globalSr++ }}</td> @endif
@@ -328,17 +354,19 @@
                             @if($showCol('passport-doi')) <td style="text-align: center;">{{ !empty($rawDoi) ? date('d/m/Y', strtotime($rawDoi)) : '—' }}</td> @endif
                             @if($showCol('passport-exp')) <td style="text-align: center;">{{ !empty($person->passport_expiry_date) ? date('d/m/Y', strtotime($person->passport_expiry_date)) : '—' }}</td> @endif
 
-                            @if($oIdx === 0)
-                                @if($showCol('voucher'))
-                                    <td rowspan="{{ $rowspan }}" style="text-align: center;">
+                            @if($showCol('voucher'))
+                                <td class="{{ $boxCls }}" style="text-align: center;">
+                                    @if($isMid)
                                         <strong>{{ $voucherStr }}</strong><br>
                                         <span style="font-size: 6.5px; color: #555;">{{ $bookingNoStr }}</span><br>
                                         <span style="font-size: 6.5px; font-weight: bold;">{{ $totalPax }} Pax</span>
-                                    </td>
-                                @endif
+                                    @endif
+                                </td>
+                            @endif
 
-                                @if($showCol('dep-flight'))
-                                    <td rowspan="{{ $rowspan }}" style="text-align: left; padding-left: 4px;">
+                            @if($showCol('dep-flight'))
+                                <td class="{{ $boxCls }}" style="text-align: left; padding-left: 4px;">
+                                    @if($isMid)
                                         @if($depDate || !empty($b->departure_flight) || !empty($b->departure_airline))
                                             <strong>{{ trim(implode(' | ', array_filter([$b->departure_airline, $b->departure_flight]))) }}</strong>
                                             @if(!empty($depSector))<br>{{ $depSector }}@endif
@@ -346,12 +374,14 @@
                                         @else
                                             <span style="color: #666;">Departure Pending</span>
                                         @endif
-                                    </td>
-                                @endif
-                                @if($showCol('dep-pnr')) <td rowspan="{{ $rowspan }}" style="text-align: center; font-weight: bold;">{{ $b->departure_pnr ?: '—' }}</td> @endif
+                                    @endif
+                                </td>
+                            @endif
+                            @if($showCol('dep-pnr')) <td class="{{ $boxCls }}" style="text-align: center; font-weight: bold;">@if($isMid){{ $b->departure_pnr ?: '—' }}@endif</td> @endif
 
-                                @if($showCol('ret-flight'))
-                                    <td rowspan="{{ $rowspan }}" style="text-align: left; padding-left: 4px;">
+                            @if($showCol('ret-flight'))
+                                <td class="{{ $boxCls }}" style="text-align: left; padding-left: 4px;">
+                                    @if($isMid)
                                         @if($arrDate || !empty($b->arrival_flight) || !empty($b->arrival_airline))
                                             <strong>{{ trim(implode(' | ', array_filter([$b->arrival_airline, $b->arrival_flight]))) }}</strong>
                                             @if(!empty($retSector))<br>{{ $retSector }}@endif
@@ -359,34 +389,38 @@
                                         @else
                                             <span style="color: #666;">Return Pending</span>
                                         @endif
-                                    </td>
-                                @endif
-                                @if($showCol('ret-pnr')) <td rowspan="{{ $rowspan }}" style="text-align: center; font-weight: bold;">{{ $b->arrival_pnr ?: '—' }}</td> @endif
+                                    @endif
+                                </td>
+                            @endif
+                            @if($showCol('ret-pnr')) <td class="{{ $boxCls }}" style="text-align: center; font-weight: bold;">@if($isMid){{ $b->arrival_pnr ?: '—' }}@endif</td> @endif
 
-                                @if($showCol('duration'))
-                                    <td rowspan="{{ $rowspan }}" style="text-align: center;">
+                            @if($showCol('duration'))
+                                <td class="{{ $boxCls }}" style="text-align: center;">
+                                    @if($isMid)
                                         @if($durationDays !== null)
                                             <strong>{{ $durationDays }} Days</strong><br><span style="font-size: 6.5px; color: #555;">{{ $durationDays - 1 }} Nights</span>
                                         @else
                                             —
                                         @endif
-                                    </td>
-                                @endif
-                                @if($showCol('package')) <td rowspan="{{ $rowspan }}" style="text-align: left; padding-left: 4px;">{{ $pkgTitle }}</td> @endif
-                                @if($showCol('maktab')) <td rowspan="{{ $rowspan }}" style="text-align: center; font-weight: bold;">{{ $campVal ?: '—' }}</td> @endif
-                                @if($showCol('client')) <td rowspan="{{ $rowspan }}" style="text-align: left; padding-left: 4px;">{{ $clientName }}</td> @endif
-                                @if($showCol('charges')) <td rowspan="{{ $rowspan }}" style="text-align: center; font-weight: bold;">{{ ($b->flight_charges ?? 0) > 0 ? 'PKR ' . number_format($b->flight_charges) : 'Included' }}</td> @endif
-                                @if($showCol('status')) <td rowspan="{{ $rowspan }}" style="text-align: center;">{{ $statusText }}</td> @endif
+                                    @endif
+                                </td>
                             @endif
+                            @if($showCol('package')) <td class="{{ $boxCls }}" style="text-align: left; padding-left: 4px;">@if($isMid){{ $pkgTitle }}@endif</td> @endif
+                            @if($showCol('maktab')) <td class="{{ $boxCls }}" style="text-align: center; font-weight: bold;">@if($isMid){{ $campVal ?: '—' }}@endif</td> @endif
+                            @if($showCol('client')) <td class="{{ $boxCls }}" style="text-align: left; padding-left: 4px;">@if($isMid){{ $clientName }}@endif</td> @endif
+                            @if($showCol('charges')) <td class="{{ $boxCls }}" style="text-align: center; font-weight: bold;">@if($isMid){{ ($b->flight_charges ?? 0) > 0 ? 'PKR ' . number_format($b->flight_charges) : 'Included' }}@endif</td> @endif
+                            @if($showCol('status')) <td class="{{ $boxCls }}" style="text-align: center;">@if($isMid){{ $statusText }}@endif</td> @endif
                         </tr>
                     @endforeach
                 @endif
-            @empty
+            </tbody>
+        @empty
+            <tbody>
                 <tr>
                     <td colspan="{{ $colCount }}" style="text-align: center; padding: 20px; color: #777;">No Booking Flight Records Found</td>
                 </tr>
-            @endforelse
-        </tbody>
+            </tbody>
+        @endforelse
     </table>
 
 </body>
