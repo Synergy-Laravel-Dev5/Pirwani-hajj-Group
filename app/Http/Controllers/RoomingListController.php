@@ -101,7 +101,7 @@ class RoomingListController extends Controller
             unset($room);
         }
 
-        $paperOrientation = ($visibleCols && count($visibleCols) > 7) ? 'landscape' : 'portrait';
+        $paperOrientation = ($visibleCols === null || count($visibleCols) > 7) ? 'landscape' : 'portrait';
         $data['paperOrientation'] = $paperOrientation;
 
         $pdf = Pdf::loadView('reports.rooming_list_pdf', $data);
@@ -125,18 +125,70 @@ class RoomingListController extends Controller
     public function exportExcel(Request $request)
     {
         $this->authorize('rooming_list_report_export');
-        @set_time_limit(180);
-        @ini_set('memory_limit', '512M');
+        @set_time_limit(300);
+        @ini_set('memory_limit', '1024M');
 
-        $data = $this->getFilteredRoomingData($request);
+        $data         = $this->getFilteredRoomingData($request);
         $groupedRooms = $data['groupedRooms'];
 
-        $hotelString = is_array($data['hotelFilter'] ?? null) ? implode('_', $data['hotelFilter']) : ($data['hotelFilter'] ?? '');
-        $hotelPart = !empty($hotelString) ? '_' . preg_replace('/[^A-Za-z0-9]/', '_', $hotelString) : '';
-        $locPart = (!empty($data['locationFilter']) && $data['locationFilter'] !== 'all') ? '_' . strtoupper($data['locationFilter']) : '';
+        $visibleCols = null;
+        if ($request->has('columns')) {
+            $raw = trim((string) $request->get('columns'));
+            if ($raw === 'none' || $raw === '') {
+                $visibleCols = [];
+            } else {
+                $visibleCols = array_values(array_filter(array_map('trim', explode(',', $raw)), fn($v) => $v !== ''));
+            }
+        }
+
+        $defaultCols = ['sr', 'picture', 'hajj-id', 'hb', 'name', 'passport', 'room-typ', 'room-no', 'gender'];
+        $showCol = function (string $key) use ($visibleCols, $defaultCols): bool {
+            if ($visibleCols === null) {
+                return in_array($key, $defaultCols, true);
+            }
+            return in_array($key, $visibleCols, true);
+        };
+
+        // Exact same column order and labels as Web View & PDF
+        $allCols = [
+            'sr'           => ['label' => 'SR',                    'width' => 6,  'html_width' => '40px',  'align' => 'center'],
+            'picture'      => ['label' => 'PICTURE',               'width' => 10, 'html_width' => '65px',  'align' => 'center'],
+            'hajj-id'      => ['label' => 'HAJJ ID',               'width' => 14, 'html_width' => '90px',  'align' => 'center'],
+            'hb'           => ['label' => 'HB',                    'width' => 12, 'html_width' => '80px',  'align' => 'center'],
+            'name'         => ['label' => 'FULL NAME',             'width' => 28, 'html_width' => '200px', 'align' => 'left'],
+            'given-name'   => ['label' => 'GIVEN NAME',            'width' => 18, 'html_width' => '130px', 'align' => 'left'],
+            'surname'      => ['label' => 'SURNAME',               'width' => 18, 'html_width' => '130px', 'align' => 'left'],
+            'father-name'  => ['label' => 'HUSBAND / FATHER NAME', 'width' => 22, 'html_width' => '150px', 'align' => 'left'],
+            'dob'          => ['label' => 'DOB',                   'width' => 13, 'html_width' => '90px',  'align' => 'center'],
+            'passport'     => ['label' => 'PASSPORT',              'width' => 16, 'html_width' => '110px', 'align' => 'center'],
+            'passport-doi' => ['label' => 'DATE OF ISSUE',         'width' => 14, 'html_width' => '95px',  'align' => 'center'],
+            'passport-exp' => ['label' => 'EXPIRY DATE',           'width' => 14, 'html_width' => '95px',  'align' => 'center'],
+            'cnic'         => ['label' => 'CNIC',                  'width' => 18, 'html_width' => '125px', 'align' => 'center'],
+            'phone'        => ['label' => 'PHONE',                 'width' => 15, 'html_width' => '105px', 'align' => 'center'],
+            'booking-no'   => ['label' => 'BOOKING #',             'width' => 14, 'html_width' => '95px',  'align' => 'center'],
+            'client'       => ['label' => 'CLIENT / GROUP',        'width' => 22, 'html_width' => '150px', 'align' => 'left'],
+            'room-typ'     => ['label' => 'ROOM TYP',              'width' => 15, 'html_width' => '105px', 'align' => 'center'],
+            'room-no'      => ['label' => 'ROOM NO',               'width' => 16, 'html_width' => '115px', 'align' => 'center'],
+            'gender'       => ['label' => 'GENDER',                'width' => 11, 'html_width' => '75px',  'align' => 'center'],
+        ];
+
+        $activeCols = [];
+        foreach ($allCols as $colKey => $colDef) {
+            if ($showCol($colKey)) {
+                $activeCols[$colKey] = $colDef;
+            }
+        }
+        if (empty($activeCols)) {
+            foreach ($defaultCols as $dk) {
+                $activeCols[$dk] = $allCols[$dk];
+            }
+        }
+
+        $hotelString  = is_array($data['hotelFilter'] ?? null) ? implode('_', $data['hotelFilter']) : ($data['hotelFilter'] ?? '');
+        $hotelPart    = !empty($hotelString) ? '_' . preg_replace('/[^A-Za-z0-9]/', '_', $hotelString) : '';
+        $locPart      = (!empty($data['locationFilter']) && $data['locationFilter'] !== 'all') ? '_' . strtoupper($data['locationFilter']) : '';
         $baseFilePart = 'Official_Rooming_List_Manifest' . $locPart . $hotelPart . '_' . date('Ymd_His');
 
-        // Subtitle / Filters summary Block
         $filterSummary = 'Generated: ' . date('d M Y, h:i A');
         if (!empty($data['hotelFilter'])) {
             $filterSummary .= ' | Hotels: ' . (is_array($data['hotelFilter']) ? implode(', ', $data['hotelFilter']) : $data['hotelFilter']);
@@ -148,425 +200,707 @@ class RoomingListController extends Controller
             $filterSummary .= ' | Room Type: ' . strtoupper($data['roomTypeFilter']);
         }
 
-        $roomTypeSummary = $data['roomTypeSummary'] ?? [];
-        $roomTypeSummaryGrand = $data['roomTypeSummaryGrand'] ?? [];
-        $totalAssignedRoomsCount = $data['totalAssignedRoomsCount'] ?? 0;
-        $unassignedPilgrimsCount = $data['unassignedPilgrimsCount'] ?? 0;
-        $totalBedsOccupied = $data['totalBedsOccupied'] ?? 0;
-
-        // Unified Excel file name (.xlsx extension for standard OpenXML format)
-        $fileName = $baseFilePart . '.xlsx';
-
-        // Check if PhpSpreadsheet is available. If unavailable, stream clean UTF-8 CSV format
-        if (!class_exists(\PhpOffice\PhpSpreadsheet\Spreadsheet::class)) {
-            $csvFileName = str_replace(['.xlsx', '.xls'], '.csv', $fileName);
-            return response()->streamDownload(function () use ($groupedRooms, $filterSummary, $roomTypeSummary, $roomTypeSummaryGrand, $totalAssignedRoomsCount, $unassignedPilgrimsCount, $totalBedsOccupied) {
-                $out = fopen('php://output', 'w');
-                // UTF-8 BOM so Excel opens Urdu/Arabic/English correctly without encoding issues
-                fwrite($out, "\xEF\xBB\xBF");
-
-                // Title Block
-                fputcsv($out, ['PIRWANI HAJJ GROUP - OFFICIAL ROOMING LIST & MANIFEST REPORT']);
-                fputcsv($out, [$filterSummary]);
-                fputcsv($out, []);
-
-                // Room Type Breakdown Summary Table
-                if (!empty($roomTypeSummary)) {
-                    fputcsv($out, ['ROOM TYPE BREAKDOWN SUMMARY']);
-                    fputcsv($out, ['ROOM CATEGORY', 'ALLOCATED ROOMS', 'ALLOCATED PAX', 'PENDING PAX', 'TOTAL PILGRIMS (PAX)']);
-                    foreach ($roomTypeSummary as $key => $sum) {
-                        if (($sum['total_pax'] ?? 0) > 0 || ($sum['assigned_rooms'] ?? 0) > 0) {
-                            fputcsv($out, [
-                                $sum['name'] ?? $key,
-                                $sum['assigned_rooms'] ?? 0,
-                                $sum['assigned_pax'] ?? 0,
-                                $sum['pending_pax'] ?? 0,
-                                $sum['total_pax'] ?? 0,
-                            ]);
-                        }
-                    }
-                    fputcsv($out, [
-                        'GRAND TOTAL',
-                        $totalAssignedRoomsCount,
-                        $roomTypeSummaryGrand['assigned_pax'] ?? 0,
-                        $unassignedPilgrimsCount,
-                        $totalBedsOccupied,
-                    ]);
-                    fputcsv($out, []);
-                }
-
-                // Manifest Headers
-                fputcsv($out, [
-                    'SR', 'HAJJ ID', 'HB NUMBER', 'PASSPORT NO', 'DATE OF ISSUE', 'PASSPORT EXPIRY',
-                    'PILGRIM FULL NAME', 'GIVEN NAME', 'SURNAME', 'GENDER', 'LOCATION', 'HOTEL / BUILDING',
-                    'ROOM TYPE', 'ROOM NUMBER', 'TOTAL BEDS', 'OCCUPIED', 'AVAILABLE', 'ROOM GENDER',
-                    'BOOKING REF', 'CLIENT / AGENT', 'PHONE', 'CHECK IN', 'CHECK OUT', 'ROOM NOTES'
-                ]);
-
-                $sr = 1;
-                foreach ($groupedRooms as $room) {
-                    $rNum = trim($room['room_number'] ?? '');
-                    $isUnassigned = ($rNum === 'PENDING' || $rNum === 'UNASSIGNED' || empty($rNum) || empty($room['is_assigned']));
-                    $roomDisplayNo = $isUnassigned ? '—' : (str_starts_with(strtoupper($rNum), 'R') ? strtoupper($rNum) : ('R' . $rNum));
-                    $locLabel = strtoupper($room['location'] ?? 'MAKKAH');
-                    $roomTypeExp = (!empty($room['is_assigned']) && !empty($room['room_type'])) ? $room['room_type'] : '—';
-
-                    if (empty($room['occupants'])) {
-                        fputcsv($out, [
-                            $sr++, '—', '—', '—', '—', '—', '(Empty Room)', '—', '—', '—',
-                            $locLabel, $room['hotel_name'], $roomTypeExp, $roomDisplayNo,
-                            $room['total_capacity'], 0, $room['total_capacity'], $room['room_gender'] ?? 'Any',
-                            '—', '—', '—',
-                            $room['check_in_min'] ? date('d M Y', strtotime($room['check_in_min'])) : '—',
-                            $room['check_out_max'] ? date('d M Y', strtotime($room['check_out_max'])) : '—',
-                            $room['notes'] ?? ''
-                        ]);
-                    } else {
-                        foreach ($room['occupants'] as $occ) {
-                            fputcsv($out, [
-                                $sr++,
-                                !empty($occ['hajj_id']) ? $occ['hajj_id'] : '—',
-                                !empty($occ['hb_number']) ? $occ['hb_number'] : '—',
-                                $occ['passport'] ?? '—',
-                                $occ['date_of_issue'] ?? '—',
-                                $occ['passport_expiry_date'] ?? '—',
-                                $occ['name'] ?? '—',
-                                $occ['given_name'] ?? '—',
-                                $occ['surname'] ?? '—',
-                                strtoupper($occ['gender'] ?? 'MALE'),
-                                $locLabel,
-                                $room['hotel_name'],
-                                $roomTypeExp,
-                                $roomDisplayNo,
-                                $room['total_capacity'],
-                                $room['occupied_beds'],
-                                $room['available_beds'],
-                                $room['room_gender'] ?? 'Any',
-                                $occ['booking_number'] ?? '—',
-                                $occ['client_name'] ?? '—',
-                                $occ['phone'] ?? '—',
-                                $occ['check_in'] ?? '—',
-                                $occ['check_out'] ?? '—',
-                                $room['notes'] ?? ''
-                            ]);
-                        }
-                    }
-                }
-                fclose($out);
-            }, $csvFileName, [
-                'Content-Type' => 'text/csv; charset=UTF-8',
-                'Cache-Control' => 'max-age=0',
-            ]);
-        }
-
-        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
-        $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle('Rooming Manifest');
-        $sheet->setShowGridLines(true);
-
-        // Title Block
-        $sheet->mergeCells('A1:Y1');
-        $sheet->setCellValue('A1', 'PIRWANI HAJJ GROUP - OFFICIAL ROOMING LIST & MANIFEST REPORT');
-        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(16)->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('1E293B'));
-        $sheet->getStyle('A1')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-        $sheet->getRowDimension(1)->setRowHeight(28);
-
-        // Subtitle / Filters summary Block
-        $sheet->mergeCells('A2:Y2');
-        $sheet->setCellValue('A2', $filterSummary);
-        $sheet->getStyle('A2')->getFont()->setSize(10)->setItalic(true)->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('64748B'));
-        $sheet->getStyle('A2')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-        $sheet->getRowDimension(2)->setRowHeight(20);
-
-        // Room Type Breakdown Summary in Spreadsheet
-        $curRow = 4;
-        $sheet->mergeCells("A{$curRow}:E{$curRow}");
-        $sheet->setCellValue("A{$curRow}", "ROOM TYPE BREAKDOWN SUMMARY");
-        $sheet->getStyle("A{$curRow}")->applyFromArray([
-            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 11],
-            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '0F172A']],
-            'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_LEFT, 'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER],
-        ]);
-        $sheet->getRowDimension($curRow)->setRowHeight(22);
-        $curRow++;
-
-        $sumHeaders = ['A' => 'ROOM CATEGORY', 'B' => 'ALLOCATED ROOMS', 'C' => 'ALLOCATED PAX', 'D' => 'PENDING PAX', 'E' => 'TOTAL PILGRIMS (PAX)'];
-        foreach ($sumHeaders as $scol => $stitle) {
-            $sheet->setCellValue("{$scol}{$curRow}", $stitle);
-        }
-        $sheet->getStyle("A{$curRow}:E{$curRow}")->applyFromArray([
-            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 9.5],
-            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '1E293B']],
-            'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER, 'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER],
-            'borders' => ['allBorders' => ['borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, 'color' => ['rgb' => '000000']]],
-        ]);
-        $sheet->getStyle("A{$curRow}")->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_LEFT);
-        $sheet->getStyle("E{$curRow}")->getFill()->getStartColor()->setRGB('1E3A8A');
-        $sheet->getRowDimension($curRow)->setRowHeight(20);
-        $curRow++;
-
-        foreach ($roomTypeSummary as $key => $sum) {
-            if (($sum['total_pax'] ?? 0) > 0 || ($sum['assigned_rooms'] ?? 0) > 0) {
-                $sheet->setCellValue("A{$curRow}", $sum['name'] ?? $key);
-                $sheet->setCellValue("B{$curRow}", $sum['assigned_rooms'] ?? 0);
-                $sheet->setCellValue("C{$curRow}", $sum['assigned_pax'] ?? 0);
-                $sheet->setCellValue("D{$curRow}", $sum['pending_pax'] ?? 0);
-                $sheet->setCellValue("E{$curRow}", $sum['total_pax'] ?? 0);
-
-                $sheet->getStyle("A{$curRow}:E{$curRow}")->applyFromArray([
-                    'borders' => ['allBorders' => ['borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, 'color' => ['rgb' => 'CBD5E1']]],
-                    'alignment' => ['vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER],
-                ]);
-                $sheet->getStyle("A{$curRow}")->getFont()->setBold(true);
-                $sheet->getStyle("B{$curRow}:E{$curRow}")->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-                $sheet->getStyle("E{$curRow}")->getFont()->setBold(true);
-                $sheet->getStyle("E{$curRow}")->getFill()->applyFromArray([
-                    'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
-                    'startColor' => ['rgb' => 'EFF6FF'],
-                ]);
-                $sheet->getRowDimension($curRow)->setRowHeight(18);
-                $curRow++;
-            }
-        }
-
-        // Grand Total Summary Row
-        $sheet->setCellValue("A{$curRow}", "GRAND TOTAL");
-        $sheet->setCellValue("B{$curRow}", $totalAssignedRoomsCount);
-        $sheet->setCellValue("C{$curRow}", $roomTypeSummaryGrand['assigned_pax'] ?? 0);
-        $sheet->setCellValue("D{$curRow}", $unassignedPilgrimsCount);
-        $sheet->setCellValue("E{$curRow}", $totalBedsOccupied);
-
-        $sheet->getStyle("A{$curRow}:E{$curRow}")->applyFromArray([
-            'font' => ['bold' => true, 'size' => 10],
-            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E2E8F0']],
-            'borders' => ['allBorders' => ['borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_MEDIUM, 'color' => ['rgb' => '000000']]],
-            'alignment' => ['vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER],
-        ]);
-        $sheet->getStyle("B{$curRow}:E{$curRow}")->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("E{$curRow}")->getFill()->getStartColor()->setRGB('DBEAFE');
-        $sheet->getRowDimension($curRow)->setRowHeight(20);
-        $curRow += 2; // Leave space before main manifest table
-
-        // Column Headers
-        $headers = [
-            'A' => ['title' => 'SR', 'width' => 8],
-            'B' => ['title' => 'PICTURE', 'width' => 14],
-            'C' => ['title' => 'HAJJ ID', 'width' => 14],
-            'D' => ['title' => 'HB NUMBER', 'width' => 14],
-            'E' => ['title' => 'PASSPORT NO', 'width' => 16],
-            'F' => ['title' => 'DATE OF ISSUE', 'width' => 16],
-            'G' => ['title' => 'PASSPORT EXPIRY', 'width' => 16],
-            'H' => ['title' => 'PILGRIM FULL NAME', 'width' => 28],
-            'I' => ['title' => 'GIVEN NAME', 'width' => 20],
-            'J' => ['title' => 'SURNAME', 'width' => 20],
-            'K' => ['title' => 'GENDER', 'width' => 12],
-            'L' => ['title' => 'LOCATION', 'width' => 14],
-            'M' => ['title' => 'HOTEL / BUILDING', 'width' => 26],
-            'N' => ['title' => 'ROOM TYPE', 'width' => 15],
-            'O' => ['title' => 'ROOM NUMBER', 'width' => 16],
-            'P' => ['title' => 'TOTAL BEDS', 'width' => 12],
-            'Q' => ['title' => 'OCCUPIED', 'width' => 12],
-            'R' => ['title' => 'AVAILABLE', 'width' => 12],
-            'S' => ['title' => 'ROOM GENDER', 'width' => 14],
-            'T' => ['title' => 'BOOKING REF', 'width' => 16],
-            'U' => ['title' => 'CLIENT / AGENT', 'width' => 24],
-            'V' => ['title' => 'PHONE', 'width' => 16],
-            'W' => ['title' => 'CHECK IN', 'width' => 14],
-            'X' => ['title' => 'CHECK OUT', 'width' => 14],
-            'Y' => ['title' => 'ROOM NOTES', 'width' => 22],
+        $kpis = [
+            ['label' => 'Total Allocated Rooms', 'val' => number_format($data['totalRoomsInUse'] ?? 0)],
+            ['label' => 'Total Pilgrims (Pax)',  'val' => number_format($data['totalBedsOccupied'] ?? 0)],
+            ['label' => 'Total Bed Capacity',    'val' => number_format($data['totalBedsCapacity'] ?? 0)],
+            ['label' => 'Free / Available Beds', 'val' => number_format($data['totalBedsAvailable'] ?? 0)],
         ];
 
-        $headerRow = $curRow;
-        $sheet->getRowDimension($headerRow)->setRowHeight(28);
-
-        foreach ($headers as $col => $colInfo) {
-            $sheet->setCellValue($col . $headerRow, $colInfo['title']);
-            $sheet->getColumnDimension($col)->setWidth($colInfo['width']);
+        $storageDir = storage_path('app');
+        if (!is_dir($storageDir)) {
+            @mkdir($storageDir, 0777, true);
+        }
+        $tempDir  = (is_dir($storageDir) && is_writable($storageDir)) ? $storageDir : sys_get_temp_dir();
+        $thumbDir = $tempDir . '/temp_thumbnails';
+        if (!is_dir($thumbDir)) {
+            @mkdir($thumbDir, 0777, true);
         }
 
-        // Header Styling
-        $headerRange = 'A' . $headerRow . ':Y' . $headerRow;
-        $sheet->getStyle($headerRange)->applyFromArray([
-            'font' => [
-                'bold' => true,
-                'color' => ['rgb' => 'FFFFFF'],
-                'size' => 11,
-            ],
-            'fill' => [
-                'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
-                'startColor' => ['rgb' => '1E293B'],
-            ],
-            'alignment' => [
-                'horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER,
-                'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER,
-            ],
-            'borders' => [
-                'allBorders' => [
-                    'borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN,
-                    'color' => ['rgb' => '000000'],
-                ],
-            ],
-        ]);
-
-        $currentRow = $headerRow + 1;
-        $sr = 1;
-
-        $cacheDir = storage_path('app/temp_photos');
-        if (!is_dir($cacheDir)) {
-            @mkdir($cacheDir, 0777, true);
-        }
-
-        foreach ($groupedRooms as $room) {
-            $rNum = trim($room['room_number'] ?? '');
-            $isUnassigned = ($rNum === 'PENDING' || $rNum === 'UNASSIGNED' || empty($rNum) || empty($room['is_assigned']));
-            $roomDisplayNo = $isUnassigned ? '—' : (str_starts_with(strtoupper($rNum), 'R') ? strtoupper($rNum) : ('R' . $rNum));
-            $locLabel = strtoupper($room['location'] ?? 'MAKKAH');
-
-            if (empty($room['occupants'])) {
-                // Empty room row
-                $sheet->getRowDimension($currentRow)->setRowHeight(26);
-                $sheet->setCellValue('A' . $currentRow, $sr++);
-                $sheet->setCellValue('B' . $currentRow, '—');
-                $sheet->setCellValue('C' . $currentRow, '—');
-                $sheet->setCellValue('D' . $currentRow, '—');
-                $sheet->setCellValue('E' . $currentRow, '—');
-                $sheet->setCellValue('F' . $currentRow, '—');
-                $sheet->setCellValue('G' . $currentRow, '—');
-                $sheet->setCellValue('H' . $currentRow, '(Empty Room)');
-                $sheet->setCellValue('I' . $currentRow, '—');
-                $sheet->setCellValue('J' . $currentRow, '—');
-                $sheet->setCellValue('K' . $currentRow, '—');
-                $sheet->setCellValue('L' . $currentRow, $locLabel);
-                $sheet->setCellValue('M' . $currentRow, $room['hotel_name']);
-                $sheet->setCellValue('N' . $currentRow, (!empty($room['is_assigned']) && !empty($room['room_type'])) ? $room['room_type'] : '—');
-                $sheet->setCellValue('O' . $currentRow, $roomDisplayNo);
-                $sheet->setCellValue('P' . $currentRow, $room['total_capacity']);
-                $sheet->setCellValue('Q' . $currentRow, 0);
-                $sheet->setCellValue('R' . $currentRow, $room['total_capacity']);
-                $sheet->setCellValue('S' . $currentRow, $room['room_gender'] ?? 'Any');
-                $sheet->setCellValue('T' . $currentRow, '—');
-                $sheet->setCellValue('U' . $currentRow, '—');
-                $sheet->setCellValue('V' . $currentRow, '—');
-                $sheet->setCellValue('W' . $currentRow, $room['check_in_min'] ? date('d M Y', strtotime($room['check_in_min'])) : '—');
-                $sheet->setCellValue('X' . $currentRow, $room['check_out_max'] ? date('d M Y', strtotime($room['check_out_max'])) : '—');
-                $sheet->setCellValue('Y' . $currentRow, $room['notes'] ?? '');
-
-                $rowRange = 'A' . $currentRow . ':Y' . $currentRow;
-                $sheet->getStyle($rowRange)->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER);
-                $sheet->getStyle('A' . $currentRow)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-                $sheet->getStyle('B' . $currentRow . ':G' . $currentRow)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-                $sheet->getStyle('I' . $currentRow . ':S' . $currentRow)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-                $sheet->getStyle('W' . $currentRow . ':X' . $currentRow)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-
-                $sheet->getStyle('O' . $currentRow)->getFont()->setBold(true)->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('DC2626'));
-                $sheet->getStyle($rowRange)->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
-                $sheet->getStyle($rowRange)->getBorders()->getTop()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_MEDIUM);
-
-                $currentRow++;
-            } else {
-                foreach ($room['occupants'] as $occIdx => $occ) {
-                    $sheet->getRowDimension($currentRow)->setRowHeight(52);
-                    $sheet->setCellValue('A' . $currentRow, $sr++);
-
-                    // Embed Photo in Column B (use optimized thumbnail to ensure lightning fast save and older Excel compatibility)
-                    $photoPath = !empty($occ['photo']) ? trim($occ['photo']) : null;
-                    $photoFile = null;
-
-                    if ($photoPath) {
-                        $thumbDir = storage_path('app/temp_thumbnails');
-                        if (!is_dir($thumbDir)) {
-                            @mkdir($thumbDir, 0777, true);
-                        }
-                        $photoFile = $this->getFastThumbnail($photoPath, $thumbDir, 120, 140);
-                    }
-
-                    if ($photoFile && file_exists($photoFile)) {
-                        try {
-                            $drawing = new \PhpOffice\PhpSpreadsheet\Worksheet\Drawing();
-                            $drawing->setName('Photo_' . $sr);
-                            $drawing->setDescription('Pilgrim Photo');
-                            $drawing->setPath($photoFile);
-                            $drawing->setHeight(46);
-                            $drawing->setCoordinates('B' . $currentRow);
-                            $drawing->setOffsetX(10);
-                            $drawing->setOffsetY(3);
-                            $drawing->setWorksheet($sheet);
-                        } catch (\Throwable $e) {
-                            $sheet->setCellValue('B' . $currentRow, '—');
-                        }
-                    } else {
-                        $sheet->setCellValue('B' . $currentRow, '—');
-                    }
-
-                    $sheet->setCellValue('C' . $currentRow, !empty($occ['hajj_id']) ? $occ['hajj_id'] : '—');
-                    $sheet->setCellValue('D' . $currentRow, !empty($occ['hb_number']) ? $occ['hb_number'] : '—');
-                    $sheet->setCellValue('E' . $currentRow, $occ['passport'] ?? '—');
-                    $sheet->setCellValue('F' . $currentRow, $occ['date_of_issue'] ?? '—');
-                    $sheet->setCellValue('G' . $currentRow, $occ['passport_expiry_date'] ?? '—');
-                    $sheet->setCellValue('H' . $currentRow, $occ['name'] ?? '—');
-                    $sheet->setCellValue('I' . $currentRow, $occ['given_name'] ?? '—');
-                    $sheet->setCellValue('J' . $currentRow, $occ['surname'] ?? '—');
-
-                    $occGender = strtoupper($occ['gender'] ?? 'MALE');
-                    $sheet->setCellValue('K' . $currentRow, $occGender);
-
-                    $sheet->setCellValue('L' . $currentRow, $locLabel);
-                    $sheet->setCellValue('M' . $currentRow, $room['hotel_name']);
-                    $sheet->setCellValue('N' . $currentRow, (!empty($room['is_assigned']) && !empty($room['room_type'])) ? $room['room_type'] : '—');
-                    $sheet->setCellValue('O' . $currentRow, $roomDisplayNo);
-                    $sheet->setCellValue('P' . $currentRow, $room['total_capacity']);
-                    $sheet->setCellValue('Q' . $currentRow, $room['occupied_beds']);
-                    $sheet->setCellValue('R' . $currentRow, $room['available_beds']);
-                    $sheet->setCellValue('S' . $currentRow, $room['room_gender'] ?? 'Any');
-                    $sheet->setCellValue('T' . $currentRow, $occ['booking_number'] ?? '—');
-                    $sheet->setCellValue('U' . $currentRow, $occ['client_name'] ?? '—');
-                    $sheet->setCellValue('V' . $currentRow, $occ['phone'] ?? '—');
-                    $sheet->setCellValue('W' . $currentRow, $occ['check_in'] ?? '—');
-                    $sheet->setCellValue('X' . $currentRow, $occ['check_out'] ?? '—');
-                    $sheet->setCellValue('Y' . $currentRow, $room['notes'] ?? '');
-
-                    // Alignments
-                    $rowRange = 'A' . $currentRow . ':Y' . $currentRow;
-                    $sheet->getStyle($rowRange)->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER);
-                    $sheet->getStyle('A' . $currentRow)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-                    $sheet->getStyle('B' . $currentRow . ':G' . $currentRow)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-                    $sheet->getStyle('K' . $currentRow . ':S' . $currentRow)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-                    $sheet->getStyle('W' . $currentRow . ':X' . $currentRow)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-
-                    // Gender Styling
-                    if ($occGender === 'FEMALE') {
-                        $sheet->getStyle('K' . $currentRow)->getFont()->setBold(true)->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('9D174D'));
-                    } else {
-                        $sheet->getStyle('K' . $currentRow)->getFont()->setBold(true)->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('1E3A8A'));
-                    }
-
-                    // Room No Styling
-                    $sheet->getStyle('O' . $currentRow)->getFont()->setBold(true)->setSize(11)->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('DC2626'));
-                    $sheet->getStyle('D' . $currentRow)->getFont()->setBold(true);
-                    $sheet->getStyle('E' . $currentRow)->getFont()->setBold(true);
-
-                    // Borders
-                    $sheet->getStyle($rowRange)->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
-                    $sheet->getStyle($rowRange)->getBorders()->getAllBorders()->getColor()->setRGB('CBD5E1');
-
-                    // If first occupant in room, put thick top border
-                    if ($occIdx === 0) {
-                        $sheet->getStyle($rowRange)->getBorders()->getTop()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_MEDIUM);
-                        $sheet->getStyle($rowRange)->getBorders()->getTop()->getColor()->setRGB('000000');
-                    }
-
-                    $currentRow++;
-                }
+        if (class_exists(\ZipArchive::class)) {
+            $xlsxResponse = $this->buildRoomingXlsxResponse($groupedRooms, $activeCols, $filterSummary, $kpis, $data, $baseFilePart, $tempDir, $thumbDir);
+            if ($xlsxResponse !== null) {
+                return $xlsxResponse;
             }
         }
 
-        $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+        return $this->streamRoomingMhtmlResponse($groupedRooms, $activeCols, $filterSummary, $kpis, $data, $baseFilePart, $thumbDir);
+    }
 
-        return response()->streamDownload(function () use ($writer) {
-            $writer->save('php://output');
+    private function colLetter(int $colIndex): string
+    {
+        $letters = '';
+        while ($colIndex > 0) {
+            $mod      = ($colIndex - 1) % 26;
+            $letters  = chr(65 + $mod) . $letters;
+            $colIndex = (int) (($colIndex - $mod) / 26);
+        }
+        return $letters;
+    }
+
+    private function resolveRoomDisplayInfo(array $room): array
+    {
+        $rawNum     = trim((string) ($room['room_number'] ?? ''));
+        $isPending  = ($rawNum === 'PENDING' || $rawNum === 'UNASSIGNED' || $rawNum === '');
+        $roomNoText = $isPending ? 'PENDING' : (str_starts_with(strtoupper($rawNum), 'R') ? strtoupper($rawNum) : ('R' . $rawNum));
+
+        $isAllocated = !empty($room['is_assigned']);
+        $rawRoomType = trim((string) ($room['room_type'] ?? ''));
+        if ($isAllocated && $rawRoomType !== '') {
+            $roomTypeDisplay = strtoupper($rawRoomType);
+            if (in_array(strtolower($roomTypeDisplay), ['sharing', '6', 'six-bed', '6-bed'], true)) {
+                $roomTypeDisplay = 'SIX';
+            }
+        } else {
+            $roomTypeDisplay = '—';
+        }
+
+        $totalOcc = count($room['occupants'] ?? []);
+        if ($isPending) {
+            $roomNoSub = $totalOcc . ' Pax';
+        } else {
+            $roomNoSub = ($room['occupied_beds'] ?? 0) . '/' . ($room['total_capacity'] ?? 0) . ' Booked';
+        }
+
+        return [$isPending, $roomTypeDisplay, $roomNoText, $roomNoSub];
+    }
+
+    private function buildRoomingXlsxResponse(array $groupedRooms, array $activeCols, string $filterSummary, array $kpis, array $data, string $baseFilePart, string $tempDir, string $thumbDir)
+    {
+        try {
+            $colKeys  = array_keys($activeCols);
+            $colCount = count($activeCols);
+            $lastCol  = $this->colLetter($colCount);
+
+            $tempZipPath = $tempDir . '/rooming_' . uniqid() . '.xlsx';
+            @unlink($tempZipPath);
+
+            $zip = new \ZipArchive();
+            if ($zip->open($tempZipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+                return null;
+            }
+
+            $xmlEscape = fn($v) => htmlspecialchars((string) $v, ENT_XML1, 'UTF-8');
+
+            $zip->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Default Extension="jpg" ContentType="image/jpeg"/>
+  <Default Extension="jpeg" ContentType="image/jpeg"/>
+  <Default Extension="jfif" ContentType="image/jpeg"/>
+  <Default Extension="pjpeg" ContentType="image/jpeg"/>
+  <Default Extension="png" ContentType="image/png"/>
+  <Default Extension="webp" ContentType="image/webp"/>
+  <Default Extension="gif" ContentType="image/gif"/>
+  <Default Extension="bmp" ContentType="image/bmp"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+  <Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>
+</Types>');
+
+            $zip->addFromString('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>');
+
+            $zip->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>');
+
+            $zip->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+    <sheet name="Rooming Manifest" sheetId="1" r:id="rId1"/>
+  </sheets>
+</workbook>');
+
+            $zip->addFromString('xl/worksheets/_rels/sheet1.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>
+</Relationships>');
+
+            // Styles matching Web View & PDF (light header with black border, warm cream pending rows, HB dark pill, red room no, blue/maroon genders)
+            $zip->addFromString('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="11">
+    <font><name val="Arial"/><sz val="10"/></font>
+    <font><name val="Arial"/><sz val="13"/><b/><color rgb="FFF3DC9B"/></font>
+    <font><name val="Arial"/><sz val="9.5"/><i/><color rgb="FF475569"/></font>
+    <font><name val="Arial"/><sz val="8.5"/><b/><color rgb="FF64748B"/></font>
+    <font><name val="Arial"/><sz val="10.5"/><b/><color rgb="FF000000"/></font>
+    <font><name val="Arial"/><sz val="10"/><b/><color rgb="FFFFFFFF"/></font>
+    <font><name val="Arial"/><sz val="10"/><b/><color rgb="FF1E3A8A"/></font>
+    <font><name val="Arial"/><sz val="10"/><b/><color rgb="FF9D174D"/></font>
+    <font><name val="Arial"/><sz val="11"/><b/><color rgb="FFC00000"/></font>
+    <font><name val="Arial"/><sz val="10"/><b/><color rgb="FF92400E"/></font>
+    <font><name val="Arial"/><sz val="10"/><b/><color rgb="FF0F172A"/></font>
+  </fonts>
+  <fills count="10">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF071527"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF1E293B"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFFFFFF"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFFEDD5"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFEF3C7"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFDBEAFE"/><bgColor indexed="64"/></patternFill></fill>
+  </fills>
+  <borders count="3">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border>
+      <left style="thin"><color rgb="FF000000"/></left>
+      <right style="thin"><color rgb="FF000000"/></right>
+      <top style="thin"><color rgb="FF000000"/></top>
+      <bottom style="thin"><color rgb="FF000000"/></bottom>
+    </border>
+    <border>
+      <left style="thin"><color rgb="FF000000"/></left>
+      <right style="thin"><color rgb="FF000000"/></right>
+      <top style="medium"><color rgb="FF000000"/></top>
+      <bottom style="thin"><color rgb="FF000000"/></bottom>
+    </border>
+  </borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="22">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <!-- 1: Title Navy/Gold -->
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <!-- 2: Filter Subtitle -->
+    <xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <!-- 3: KPI Header -->
+    <xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <!-- 4: KPI Value -->
+    <xf numFmtId="0" fontId="4" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <!-- 5: Summary Dark Header -->
+    <xf numFmtId="0" fontId="5" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <!-- 6: Manifest Header Center (matches Web View #F1F5F9 black border) -->
+    <xf numFmtId="0" fontId="4" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <!-- 7: Manifest Header Left -->
+    <xf numFmtId="0" fontId="4" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <!-- 8: Normal Center -->
+    <xf numFmtId="0" fontId="0" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <!-- 9: Normal Left -->
+    <xf numFmtId="0" fontId="0" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <!-- 10: Normal Bold Center -->
+    <xf numFmtId="0" fontId="10" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <!-- 11: Normal Bold Left -->
+    <xf numFmtId="0" fontId="10" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <!-- 12: Male Normal -->
+    <xf numFmtId="0" fontId="6" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <!-- 13: Female Normal -->
+    <xf numFmtId="0" fontId="7" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <!-- 14: Pending Row Center (warm tint like Web View) -->
+    <xf numFmtId="0" fontId="0" fillId="7" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <!-- 15: Pending Row Left -->
+    <xf numFmtId="0" fontId="0" fillId="7" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <!-- 16: Pending Row Bold Center -->
+    <xf numFmtId="0" fontId="10" fillId="7" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <!-- 17: Pending Row Bold Left -->
+    <xf numFmtId="0" fontId="10" fillId="7" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <!-- 18: Male Pending Row -->
+    <xf numFmtId="0" fontId="6" fillId="7" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <!-- 19: Female Pending Row -->
+    <xf numFmtId="0" fontId="7" fillId="7" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <!-- 20: Room No Assigned Red -->
+    <xf numFmtId="0" fontId="8" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <!-- 21: Room No Pending Amber Badge -->
+    <xf numFmtId="0" fontId="9" fillId="8" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  </cellXfs>
+</styleSheet>');
+
+            $mergeCells     = [];
+            $drawingsXmlArr = [];
+            $drawingRelsArr = [];
+            $mediaCount     = 0;
+
+            $rowsXml = '';
+            $rowsXml .= '<row r="1" ht="34" customHeight="1"><c r="A1" s="1" t="inlineStr"><is><t>' . $xmlEscape('PIRWANI HAJJ GROUP (PVT) LTD. - OFFICIAL ROOMING LIST & MANIFEST REPORT') . '</t></is></c></row>';
+            $mergeCells[] = "A1:{$lastCol}1";
+
+            $rowsXml .= '<row r="2" ht="20" customHeight="1"><c r="A2" s="2" t="inlineStr"><is><t>' . $xmlEscape($filterSummary) . '</t></is></c></row>';
+            $mergeCells[] = "A2:{$lastCol}2";
+
+            $rowsXml .= '<row r="3" ht="8" customHeight="1"/>';
+
+            // KPI Summary Bar (Rows 4-5)
+            $kpiCount = count($kpis);
+            $step = $colCount / $kpiCount;
+            $row4Cells = '';
+            $row5Cells = '';
+            for ($k = 0; $k < $kpiCount; $k++) {
+                $sIdx = (int) floor($k * $step) + 1;
+                $eIdx = ($k === $kpiCount - 1) ? $colCount : (int) floor(($k + 1) * $step);
+                if ($eIdx < $sIdx) {
+                    $eIdx = $sIdx;
+                }
+                $sLetter = $this->colLetter($sIdx);
+                $eLetter = $this->colLetter($eIdx);
+                if ($sLetter !== $eLetter) {
+                    $mergeCells[] = "{$sLetter}4:{$eLetter}4";
+                    $mergeCells[] = "{$sLetter}5:{$eLetter}5";
+                }
+                $row4Cells .= '<c r="' . $sLetter . '4" s="3" t="inlineStr"><is><t>' . $xmlEscape($kpis[$k]['label']) . '</t></is></c>';
+                $row5Cells .= '<c r="' . $sLetter . '5" s="4" t="inlineStr"><is><t>' . $xmlEscape($kpis[$k]['val']) . '</t></is></c>';
+            }
+            $rowsXml .= '<row r="4" ht="18" customHeight="1">' . $row4Cells . '</row>';
+            $rowsXml .= '<row r="5" ht="22" customHeight="1">' . $row5Cells . '</row>';
+            $rowsXml .= '<row r="6" ht="10" customHeight="1"/>';
+
+            // Room Type Breakdown Summary Table (matching PDF)
+            $curRow = 7;
+            $roomTypeSummary = $data['roomTypeSummary'] ?? [];
+            if (!empty($roomTypeSummary)) {
+                $sumCols = min(5, $colCount);
+                $sumEndLetter = $this->colLetter($sumCols);
+                $rowsXml .= '<row r="' . $curRow . '" ht="20" customHeight="1">'
+                    . '<c r="A' . $curRow . '" s="5" t="inlineStr"><is><t>ROOM CATEGORY</t></is></c>'
+                    . ($sumCols >= 2 ? '<c r="B' . $curRow . '" s="5" t="inlineStr"><is><t>ALLOCATED ROOMS</t></is></c>' : '')
+                    . ($sumCols >= 3 ? '<c r="C' . $curRow . '" s="5" t="inlineStr"><is><t>ALLOCATED PAX</t></is></c>' : '')
+                    . ($sumCols >= 4 ? '<c r="D' . $curRow . '" s="5" t="inlineStr"><is><t>PENDING PAX</t></is></c>' : '')
+                    . ($sumCols >= 5 ? '<c r="E' . $curRow . '" s="5" t="inlineStr"><is><t>TOTAL PILGRIMS (PAX)</t></is></c>' : '')
+                    . '</row>';
+                $curRow++;
+
+                foreach ($roomTypeSummary as $key => $sum) {
+                    if (($sum['total_pax'] ?? 0) > 0 || ($sum['assigned_rooms'] ?? 0) > 0) {
+                        $rowsXml .= '<row r="' . $curRow . '" ht="18" customHeight="1">'
+                            . '<c r="A' . $curRow . '" s="11" t="inlineStr"><is><t>' . $xmlEscape($sum['name'] ?? $key) . '</t></is></c>'
+                            . ($sumCols >= 2 ? '<c r="B' . $curRow . '" s="10" t="inlineStr"><is><t>' . (int) ($sum['assigned_rooms'] ?? 0) . '</t></is></c>' : '')
+                            . ($sumCols >= 3 ? '<c r="C' . $curRow . '" s="10" t="inlineStr"><is><t>' . (int) ($sum['assigned_pax'] ?? 0) . '</t></is></c>' : '')
+                            . ($sumCols >= 4 ? '<c r="D' . $curRow . '" s="8" t="inlineStr"><is><t>' . (int) ($sum['pending_pax'] ?? 0) . '</t></is></c>' : '')
+                            . ($sumCols >= 5 ? '<c r="E' . $curRow . '" s="10" t="inlineStr"><is><t>' . (int) ($sum['total_pax'] ?? 0) . '</t></is></c>' : '')
+                            . '</row>';
+                        $curRow++;
+                    }
+                }
+                $rowsXml .= '<row r="' . $curRow . '" ht="20" customHeight="1">'
+                    . '<c r="A' . $curRow . '" s="7" t="inlineStr"><is><t>GRAND TOTAL</t></is></c>'
+                    . ($sumCols >= 2 ? '<c r="B' . $curRow . '" s="6" t="inlineStr"><is><t>' . number_format($data['totalAssignedRoomsCount'] ?? 0) . '</t></is></c>' : '')
+                    . ($sumCols >= 3 ? '<c r="C' . $curRow . '" s="6" t="inlineStr"><is><t>' . number_format($data['roomTypeSummaryGrand']['assigned_pax'] ?? 0) . '</t></is></c>' : '')
+                    . ($sumCols >= 4 ? '<c r="D' . $curRow . '" s="6" t="inlineStr"><is><t>' . number_format($data['unassignedPilgrimsCount'] ?? 0) . '</t></is></c>' : '')
+                    . ($sumCols >= 5 ? '<c r="E' . $curRow . '" s="6" t="inlineStr"><is><t>' . number_format($data['totalBedsOccupied'] ?? 0) . '</t></is></c>' : '')
+                    . '</row>';
+                $curRow++;
+                $rowsXml .= '<row r="' . $curRow . '" ht="10" customHeight="1"/>';
+                $curRow++;
+            }
+
+            // Manifest Header Row
+            $headerRowNum = $curRow;
+            $thCells = '';
+            foreach ($colKeys as $ci => $ck) {
+                $cLetter = $this->colLetter($ci + 1);
+                $sId     = ($activeCols[$ck]['align'] === 'left') ? 7 : 6;
+                $thCells .= '<c r="' . $cLetter . $curRow . '" s="' . $sId . '" t="inlineStr"><is><t>' . $xmlEscape($activeCols[$ck]['label']) . '</t></is></c>';
+            }
+            $rowsXml .= '<row r="' . $curRow . '" ht="28" customHeight="1">' . $thCells . '</row>';
+            $curRow++;
+
+            $sr          = 1;
+            $picColIdx   = array_search('picture', $colKeys);
+            $spannedKeys = ['room-typ', 'room-no'];
+
+            foreach ($groupedRooms as $room) {
+                $occupants = array_values($room['occupants'] ?? []);
+                $totalOcc  = count($occupants);
+                [$isPending, $roomTypeDisplay, $roomNoText, $roomNoSub] = $this->resolveRoomDisplayInfo($room);
+                $pOffset = $isPending ? 6 : 0;
+
+                if ($totalOcc === 0) {
+                    $cells = '';
+                    foreach ($colKeys as $ci => $ck) {
+                        $cLetter = $this->colLetter($ci + 1);
+                        $cells .= $this->renderRoomingXlsxCell($cLetter, $curRow, $ck, null, $room, $sr, $isPending, $roomTypeDisplay, $roomNoText, $roomNoSub, $pOffset, $xmlEscape);
+                    }
+                    $sr++;
+                    $rowsXml .= '<row r="' . $curRow . '" ht="30" customHeight="1">' . $cells . '</row>';
+                    $curRow++;
+                    continue;
+                }
+
+                $startRow = $curRow;
+                $endRow   = $curRow + $totalOcc - 1;
+                if ($totalOcc > 1) {
+                    foreach ($colKeys as $ci => $ck) {
+                        if (in_array($ck, $spannedKeys, true)) {
+                            $cLetter = $this->colLetter($ci + 1);
+                            $mergeCells[] = "{$cLetter}{$startRow}:{$cLetter}{$endRow}";
+                        }
+                    }
+                }
+
+                foreach ($occupants as $oIdx => $occ) {
+                    if ($picColIdx !== false && !empty($occ['photo'])) {
+                        $photoPath = $this->getFastThumbnail($occ['photo'], $thumbDir, 100, 120);
+                        if (!$photoPath && file_exists($occ['photo'])) {
+                            $photoPath = $occ['photo'];
+                        } elseif (!$photoPath && file_exists(public_path(ltrim($occ['photo'], '/\\')))) {
+                            $photoPath = public_path(ltrim($occ['photo'], '/\\'));
+                        }
+                        if ($photoPath && file_exists($photoPath)) {
+                            $mediaCount++;
+                            $rawExt    = strtolower(pathinfo($photoPath, PATHINFO_EXTENSION)) ?: 'jpg';
+                            $ext       = in_array($rawExt, ['jfif', 'pjpeg', 'pjp']) ? 'jpg' : $rawExt;
+                            $mediaName = "image{$mediaCount}.{$ext}";
+                            $zip->addFile($photoPath, "xl/media/{$mediaName}");
+                            $drawingRelsArr[] = '<Relationship Id="rId' . $mediaCount . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/' . $mediaName . '"/>';
+
+                            $r0 = $curRow - 1;
+                            $c0 = $picColIdx;
+                            $drawingsXmlArr[] = '  <xdr:oneCellAnchor>
+    <xdr:from>
+      <xdr:col>' . $c0 . '</xdr:col>
+      <xdr:colOff>76200</xdr:colOff>
+      <xdr:row>' . $r0 . '</xdr:row>
+      <xdr:rowOff>38100</xdr:rowOff>
+    </xdr:from>
+    <xdr:ext cx="342900" cy="400050"/>
+    <xdr:pic>
+      <xdr:nvPicPr>
+        <xdr:cNvPr id="' . ($mediaCount + 1) . '" name="Photo ' . $mediaCount . '"/>
+        <xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr>
+      </xdr:nvPicPr>
+      <xdr:blipFill>
+        <a:blip r:embed="rId' . $mediaCount . '"/>
+        <a:stretch><a:fillRect/></a:stretch>
+      </xdr:blipFill>
+      <xdr:spPr>
+        <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+      </xdr:spPr>
+    </xdr:pic>
+    <xdr:clientData/>
+  </xdr:oneCellAnchor>';
+                        }
+                    }
+
+                    $cells = '';
+                    foreach ($colKeys as $ci => $ck) {
+                        $cLetter = $this->colLetter($ci + 1);
+                        if ($oIdx > 0 && in_array($ck, $spannedKeys, true)) {
+                            $styleId = ($ck === 'room-no') ? ($isPending ? 21 : 20) : 10;
+                            $cells .= '<c r="' . $cLetter . $curRow . '" s="' . $styleId . '"/>';
+                        } else {
+                            $cells .= $this->renderRoomingXlsxCell($cLetter, $curRow, $ck, $occ, $room, $sr, $isPending, $roomTypeDisplay, $roomNoText, $roomNoSub, $pOffset, $xmlEscape);
+                        }
+                    }
+                    $sr++;
+                    $rowsXml .= '<row r="' . $curRow . '" ht="44" customHeight="1">' . $cells . '</row>';
+                    $curRow++;
+                }
+            }
+
+            if ($mediaCount > 0) {
+                $zip->addFromString('xl/drawings/_rels/drawing1.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+' . implode("\n", $drawingRelsArr) . '
+</Relationships>');
+                $zip->addFromString('xl/drawings/drawing1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+' . implode("\n", $drawingsXmlArr) . '
+</xdr:wsDr>');
+            }
+
+            $colsXml = '<cols>';
+            foreach ($colKeys as $ci => $ck) {
+                $cIdx = $ci + 1;
+                $colsXml .= '<col min="' . $cIdx . '" max="' . $cIdx . '" width="' . $activeCols[$ck]['width'] . '" customWidth="1"/>';
+            }
+            $colsXml .= '</cols>';
+
+            $mergeCellsXml = '';
+            if (!empty($mergeCells)) {
+                $mergeCellsXml = '<mergeCells count="' . count($mergeCells) . '">';
+                foreach ($mergeCells as $mc) {
+                    $mergeCellsXml .= '<mergeCell ref="' . $mc . '"/>';
+                }
+                $mergeCellsXml .= '</mergeCells>';
+            }
+
+            $drawingTag = ($mediaCount > 0) ? '<drawing r:id="rId1"/>' : '';
+            $freezeRow  = $headerRowNum;
+            $sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheetViews>
+    <sheetView tabSelected="1" workbookViewId="0">
+      <pane ySplit="' . $freezeRow . '" topLeftCell="A' . ($freezeRow + 1) . '" activePane="bottomLeft" state="frozen"/>
+    </sheetView>
+  </sheetViews>
+  ' . $colsXml . '
+  <sheetData>
+    ' . $rowsXml . '
+  </sheetData>
+  ' . $mergeCellsXml . '
+  ' . $drawingTag . '
+</worksheet>';
+            $zip->addFromString('xl/worksheets/sheet1.xml', $sheetXml);
+            $zip->close();
+
+            if (file_exists($tempZipPath) && filesize($tempZipPath) > 500) {
+                $fileName = $baseFilePart . '.xlsx';
+                return response()->download($tempZipPath, $fileName, [
+                    'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
+                    'Access-Control-Expose-Headers' => 'Content-Disposition, Content-Type',
+                    'Cache-Control' => 'max-age=0, must-revalidate',
+                ])->deleteFileAfterSend(true);
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('RoomingListController ZipArchive failed, falling back to MHTML Excel: ' . $e->getMessage());
+        }
+
+        return null;
+    }
+
+    private function renderRoomingXlsxCell(string $cLetter, int $row, string $colKey, ?array $occ, array $room, int $sr, bool $isPending, string $roomTypeDisplay, string $roomNoText, string $roomNoSub, int $pOffset, callable $xmlEscape): string
+    {
+        $gUpper   = $occ ? strtoupper((string) ($occ['gender'] ?? 'MALE')) : '—';
+        $isFemale = ($gUpper === 'FEMALE');
+
+        switch ($colKey) {
+            case 'sr':
+                return '<c r="' . $cLetter . $row . '" s="' . (10 + $pOffset) . '" t="inlineStr"><is><t>' . $sr . '</t></is></c>';
+            case 'picture':
+                return '<c r="' . $cLetter . $row . '" s="' . (8 + $pOffset) . '"/>';
+            case 'hajj-id':
+                return '<c r="' . $cLetter . $row . '" s="' . (10 + $pOffset) . '" t="inlineStr"><is><t>' . $xmlEscape(!empty($occ['hajj_id']) ? strtoupper($occ['hajj_id']) : '—') . '</t></is></c>';
+            case 'hb':
+                return '<c r="' . $cLetter . $row . '" s="' . (10 + $pOffset) . '" t="inlineStr"><is><t>' . $xmlEscape(!empty($occ['hb_number']) ? strtoupper($occ['hb_number']) : '—') . '</t></is></c>';
+            case 'name':
+                $val = $occ ? strtoupper((string) ($occ['name'] ?? '—')) : '(Empty Room - ' . ($room['total_capacity'] ?? 0) . ' Beds Available)';
+                return '<c r="' . $cLetter . $row . '" s="' . (11 + $pOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($val) . '</t></is></c>';
+            case 'given-name':
+                return '<c r="' . $cLetter . $row . '" s="' . (9 + $pOffset) . '" t="inlineStr"><is><t>' . $xmlEscape(strtoupper((string) ($occ['given_name'] ?? '—'))) . '</t></is></c>';
+            case 'surname':
+                return '<c r="' . $cLetter . $row . '" s="' . (9 + $pOffset) . '" t="inlineStr"><is><t>' . $xmlEscape(strtoupper((string) ($occ['surname'] ?? '—'))) . '</t></is></c>';
+            case 'father-name':
+                return '<c r="' . $cLetter . $row . '" s="' . (9 + $pOffset) . '" t="inlineStr"><is><t>' . $xmlEscape(strtoupper((string) ($occ['father_name'] ?? '—'))) . '</t></is></c>';
+            case 'dob':
+                $dob = !empty($occ['dob']) ? date('d/m/Y', strtotime($occ['dob'])) : '—';
+                return '<c r="' . $cLetter . $row . '" s="' . (8 + $pOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($dob) . '</t></is></c>';
+            case 'passport':
+                return '<c r="' . $cLetter . $row . '" s="' . (10 + $pOffset) . '" t="inlineStr"><is><t>' . $xmlEscape(strtoupper((string) ($occ['passport'] ?? '—'))) . '</t></is></c>';
+            case 'passport-doi':
+                $doi = !empty($occ['date_of_issue']) ? date('d/m/Y', strtotime($occ['date_of_issue'])) : '—';
+                return '<c r="' . $cLetter . $row . '" s="' . (8 + $pOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($doi) . '</t></is></c>';
+            case 'passport-exp':
+                $exp = !empty($occ['passport_expiry_date']) ? date('d/m/Y', strtotime($occ['passport_expiry_date'])) : '—';
+                return '<c r="' . $cLetter . $row . '" s="' . (8 + $pOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($exp) . '</t></is></c>';
+            case 'cnic':
+                return '<c r="' . $cLetter . $row . '" s="' . (8 + $pOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($occ['cnic'] ?? '—') . '</t></is></c>';
+            case 'phone':
+                return '<c r="' . $cLetter . $row . '" s="' . (8 + $pOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($occ['phone'] ?? '—') . '</t></is></c>';
+            case 'booking-no':
+                return '<c r="' . $cLetter . $row . '" s="' . (10 + $pOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($occ['booking_number'] ?? ($occ['booking_id'] ?? '—')) . '</t></is></c>';
+            case 'client':
+                return '<c r="' . $cLetter . $row . '" s="' . (9 + $pOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($occ['client_name'] ?? '—') . '</t></is></c>';
+            case 'room-typ':
+                return '<c r="' . $cLetter . $row . '" s="10" t="inlineStr"><is><t>' . $xmlEscape($roomTypeDisplay) . '</t></is></c>';
+            case 'room-no':
+                $rStyle = $isPending ? 21 : 20;
+                return '<c r="' . $cLetter . $row . '" s="' . $rStyle . '" t="inlineStr"><is><t>' . $xmlEscape($roomNoText . "\n" . $roomNoSub) . '</t></is></c>';
+            case 'gender':
+                if (!$occ) {
+                    return '<c r="' . $cLetter . $row . '" s="' . (8 + $pOffset) . '" t="inlineStr"><is><t>—</t></is></c>';
+                }
+                $gStyle = $isFemale ? (13 + $pOffset) : (12 + $pOffset);
+                return '<c r="' . $cLetter . $row . '" s="' . $gStyle . '" t="inlineStr"><is><t>' . $xmlEscape($gUpper) . '</t></is></c>';
+        }
+        return '<c r="' . $cLetter . $row . '" s="' . (8 + $pOffset) . '"/>';
+    }
+
+    private function streamRoomingMhtmlResponse(array $groupedRooms, array $activeCols, string $filterSummary, array $kpis, array $data, string $baseFilePart, string $thumbDir)
+    {
+        $totalColsCount = count($activeCols);
+        $fileName       = $baseFilePart . '.xls';
+        $boundary       = '----=_Part_Rooming_' . md5((string) microtime(true));
+
+        return response()->streamDownload(function () use ($groupedRooms, $activeCols, $totalColsCount, $filterSummary, $kpis, $data, $thumbDir, $boundary) {
+            $imagesToEmbed = [];
+            $imgCounter    = 0;
+
+            ob_start();
+            echo '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">';
+            echo '<head><meta http-equiv="Content-Type" content="text/html; charset=utf-8">';
+            echo '<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Rooming Manifest</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->';
+            echo '<style>
+                br { mso-data-placement: same-cell; }
+                body { font-family: Arial, Calibri, sans-serif; font-size: 11px; margin: 0; padding: 0; }
+                table { border-collapse: collapse; table-layout: fixed; width: 100%; }
+                th { background-color: #F1F5F9; color: #000000; font-weight: bold; border: 1px solid #000000; text-align: center; vertical-align: middle; height: 28px; font-size: 11px; padding: 4px; }
+                td { border: 1px solid #000000; vertical-align: middle; padding: 5px; font-size: 11px; }
+                .center { text-align: center; }
+                .fw-bold { font-weight: bold; }
+                .text-cell { mso-number-format: "\@"; }
+                .title-header { background-color: #071527; color: #F3DC9B; font-size: 14px; font-weight: bold; text-align: center; height: 38px; border: 1px solid #000000; }
+                .subtitle-header { background-color: #F8FAFC; color: #475569; font-size: 10px; font-style: italic; text-align: center; height: 22px; border: 1px solid #CBD5E1; }
+                .kpi-th { background-color: #F1F5F9; color: #64748B; font-size: 10px; font-weight: bold; border: 1px solid #CBD5E1; text-align: center; height: 22px; }
+                .kpi-td { background-color: #FFFFFF; color: #0F172A; font-size: 12px; font-weight: bold; border: 1px solid #CBD5E1; text-align: center; height: 26px; }
+                .pending-row { background-color: #FFEDD5; }
+                .room-typ-cell { background-color: #FFFFFF; font-weight: bold; text-align: center; }
+                .room-no-assigned { background-color: #FFFFFF; color: #C00000; font-weight: bold; text-align: center; }
+                .room-no-pending { background-color: #FEF3C7; color: #92400E; font-weight: bold; text-align: center; }
+                .gender-male { color: #1E3A8A; font-weight: bold; }
+                .gender-female { color: #9D174D; font-weight: bold; }
+            </style></head><body><table><colgroup>';
+
+            foreach ($activeCols as $cdef) {
+                echo '<col style="width: ' . ($cdef['html_width'] ?? '100px') . ';">';
+            }
+            echo '</colgroup>';
+
+            echo '<tr><td colspan="' . $totalColsCount . '" class="title-header">PIRWANI HAJJ GROUP (PVT) LTD. - OFFICIAL ROOMING LIST &amp; MANIFEST REPORT</td></tr>';
+            echo '<tr><td colspan="' . $totalColsCount . '" class="subtitle-header">' . htmlspecialchars($filterSummary) . '</td></tr>';
+            echo '<tr><td colspan="' . $totalColsCount . '" style="height: 8px; border: none; background: #FFFFFF;"></td></tr>';
+
+            $kpiColsSpan = max(1, (int) floor($totalColsCount / 4));
+            $remSpan     = max(1, $totalColsCount - ($kpiColsSpan * 3));
+            echo '<tr>';
+            for ($k = 0; $k < 4; $k++) {
+                $span = ($k === 3) ? $remSpan : $kpiColsSpan;
+                echo '<th colspan="' . $span . '" class="kpi-th">' . htmlspecialchars($kpis[$k]['label']) . '</th>';
+            }
+            echo '</tr><tr>';
+            for ($k = 0; $k < 4; $k++) {
+                $span = ($k === 3) ? $remSpan : $kpiColsSpan;
+                echo '<td colspan="' . $span . '" class="kpi-td">' . htmlspecialchars($kpis[$k]['val']) . '</td>';
+            }
+            echo '</tr><tr><td colspan="' . $totalColsCount . '" style="height: 10px; border: none; background: #FFFFFF;"></td></tr>';
+
+            echo '<tr>';
+            foreach ($activeCols as $cdef) {
+                $alignStyle = ($cdef['align'] === 'left') ? 'text-align: left; padding-left: 6px;' : 'text-align: center;';
+                echo '<th style="' . $alignStyle . '">' . htmlspecialchars($cdef['label']) . '</th>';
+            }
+            echo '</tr>';
+
+            $sr          = 1;
+            $spannedKeys = ['room-typ', 'room-no'];
+
+            foreach ($groupedRooms as $room) {
+                $occupants = array_values($room['occupants'] ?? []);
+                $totalOcc  = count($occupants);
+                $rowspan   = max(1, $totalOcc);
+                [$isPending, $roomTypeDisplay, $roomNoText, $roomNoSub] = $this->resolveRoomDisplayInfo($room);
+                $rowClass = $isPending ? ' class="pending-row"' : '';
+
+                $loopOcc = ($totalOcc === 0) ? [null] : $occupants;
+                foreach ($loopOcc as $oIdx => $occ) {
+                    echo '<tr style="height: 48px;"' . $rowClass . '>';
+                    foreach (array_keys($activeCols) as $ck) {
+                        if ($oIdx > 0 && in_array($ck, $spannedKeys, true)) {
+                            continue;
+                        }
+                        $rsAttr   = ($oIdx === 0 && $rowspan > 1 && in_array($ck, $spannedKeys, true)) ? ' rowspan="' . $rowspan . '"' : '';
+                        $gUpper   = $occ ? strtoupper((string) ($occ['gender'] ?? 'MALE')) : '—';
+                        $isFemale = ($gUpper === 'FEMALE');
+
+                        switch ($ck) {
+                            case 'sr':
+                                echo '<td class="center fw-bold">' . ($sr++) . '</td>';
+                                break;
+                            case 'picture':
+                                $photoFile = null;
+                                if ($occ && !empty($occ['photo'])) {
+                                    $photoFile = $this->getFastThumbnail($occ['photo'], $thumbDir, 100, 120);
+                                    if (!$photoFile && file_exists($occ['photo'])) {
+                                        $photoFile = $occ['photo'];
+                                    } elseif (!$photoFile && file_exists(public_path(ltrim($occ['photo'], '/\\')))) {
+                                        $photoFile = public_path(ltrim($occ['photo'], '/\\'));
+                                    }
+                                }
+                                if ($photoFile && file_exists($photoFile) && ($imgRaw = @file_get_contents($photoFile))) {
+                                    $imgCounter++;
+                                    $rawExt  = strtolower(pathinfo($photoFile, PATHINFO_EXTENSION)) ?: 'jpg';
+                                    $ext     = in_array($rawExt, ['jfif', 'pjpeg', 'pjp']) ? 'jpg' : $rawExt;
+                                    $mime    = ($ext === 'png') ? 'image/png' : (($ext === 'gif') ? 'image/gif' : 'image/jpeg');
+                                    $imgItem = ['cid' => "photo_{$imgCounter}", 'filename' => "photo_{$imgCounter}.{$ext}", 'mime' => $mime, 'data' => base64_encode($imgRaw)];
+                                    $imagesToEmbed[] = $imgItem;
+                                    echo '<td class="center" style="padding:2px;"><img src="http://report.local/' . $imgItem['filename'] . '" width="36" height="42" style="width:36px;height:42px;object-fit:cover;display:block;margin:0 auto;" alt="Photo"></td>';
+                                } else {
+                                    echo '<td class="center" style="color:#94A3B8;">—</td>';
+                                }
+                                break;
+                            case 'hajj-id':
+                                echo '<td class="center fw-bold text-cell">' . htmlspecialchars(!empty($occ['hajj_id']) ? strtoupper($occ['hajj_id']) : '—') . '</td>';
+                                break;
+                            case 'hb':
+                                echo '<td class="center fw-bold text-cell">' . htmlspecialchars(!empty($occ['hb_number']) ? strtoupper($occ['hb_number']) : '—') . '</td>';
+                                break;
+                            case 'name':
+                                $val = $occ ? strtoupper((string) ($occ['name'] ?? '—')) : '(Empty Room - ' . ($room['total_capacity'] ?? 0) . ' Beds Available)';
+                                echo '<td><strong>' . htmlspecialchars($val) . '</strong></td>';
+                                break;
+                            case 'given-name':
+                                echo '<td>' . htmlspecialchars(strtoupper((string) ($occ['given_name'] ?? '—'))) . '</td>';
+                                break;
+                            case 'surname':
+                                echo '<td>' . htmlspecialchars(strtoupper((string) ($occ['surname'] ?? '—'))) . '</td>';
+                                break;
+                            case 'father-name':
+                                echo '<td>' . htmlspecialchars(strtoupper((string) ($occ['father_name'] ?? '—'))) . '</td>';
+                                break;
+                            case 'dob':
+                                echo '<td class="center text-cell">' . htmlspecialchars(!empty($occ['dob']) ? date('d/m/Y', strtotime($occ['dob'])) : '—') . '</td>';
+                                break;
+                            case 'passport':
+                                echo '<td class="center fw-bold text-cell">' . htmlspecialchars(strtoupper((string) ($occ['passport'] ?? '—'))) . '</td>';
+                                break;
+                            case 'passport-doi':
+                                echo '<td class="center text-cell">' . htmlspecialchars(!empty($occ['date_of_issue']) ? date('d/m/Y', strtotime($occ['date_of_issue'])) : '—') . '</td>';
+                                break;
+                            case 'passport-exp':
+                                echo '<td class="center text-cell">' . htmlspecialchars(!empty($occ['passport_expiry_date']) ? date('d/m/Y', strtotime($occ['passport_expiry_date'])) : '—') . '</td>';
+                                break;
+                            case 'cnic':
+                                echo '<td class="center text-cell">' . htmlspecialchars($occ['cnic'] ?? '—') . '</td>';
+                                break;
+                            case 'phone':
+                                echo '<td class="center text-cell">' . htmlspecialchars($occ['phone'] ?? '—') . '</td>';
+                                break;
+                            case 'booking-no':
+                                echo '<td class="center fw-bold text-cell">' . htmlspecialchars($occ['booking_number'] ?? ($occ['booking_id'] ?? '—')) . '</td>';
+                                break;
+                            case 'client':
+                                echo '<td>' . htmlspecialchars($occ['client_name'] ?? '—') . '</td>';
+                                break;
+                            case 'room-typ':
+                                echo '<td class="room-typ-cell"' . $rsAttr . '>' . htmlspecialchars($roomTypeDisplay) . '</td>';
+                                break;
+                            case 'room-no':
+                                $rCls = $isPending ? 'room-no-pending' : 'room-no-assigned';
+                                echo '<td class="' . $rCls . '"' . $rsAttr . '>' . htmlspecialchars($roomNoText) . '<br><span style="font-size:9px;font-weight:normal;color:#555;">' . htmlspecialchars($roomNoSub) . '</span></td>';
+                                break;
+                            case 'gender':
+                                $gCls = !$occ ? '' : ($isFemale ? ' gender-female' : ' gender-male');
+                                echo '<td class="center' . $gCls . '">' . htmlspecialchars($gUpper) . '</td>';
+                                break;
+                        }
+                    }
+                    echo '</tr>';
+                }
+            }
+
+            echo '</table></body></html>';
+            $htmlBody = ob_get_clean();
+
+            echo "MIME-Version: 1.0\r\n";
+            echo "Content-Type: multipart/related; boundary=\"{$boundary}\"; type=\"text/html\"\r\n\r\n";
+            echo "--{$boundary}\r\nContent-Type: text/html; charset=\"utf-8\"\r\nContent-Transfer-Encoding: 8bit\r\nContent-Location: http://report.local/index.html\r\n\r\n{$htmlBody}\r\n\r\n";
+            foreach ($imagesToEmbed as $img) {
+                echo "--{$boundary}\r\nContent-Type: {$img['mime']}\r\nContent-Transfer-Encoding: base64\r\nContent-Location: http://report.local/{$img['filename']}\r\nContent-ID: <{$img['cid']}>\r\n\r\n" . chunk_split($img['data']) . "\r\n";
+            }
+            echo "--{$boundary}--\r\n";
         }, $fileName, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Cache-Control' => 'max-age=0',
+            'Content-Type' => 'application/vnd.ms-excel; charset=utf-8',
+            'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
+            'Access-Control-Expose-Headers' => 'Content-Disposition, Content-Type',
+            'Cache-Control' => 'max-age=0, must-revalidate',
         ]);
     }
 
@@ -2005,15 +2339,59 @@ class RoomingListController extends Controller
             }
         }
 
-        // Sort assigned rooms so the earliest created booking (e.g. HB0005) is at the TOP, matching Booking Index
-        uasort($groupedRooms, function ($a, $b) {
-            $minBkA = !empty($a['booking_ids']) ? min($a['booking_ids']) : PHP_INT_MAX;
-            $minBkB = !empty($b['booking_ids']) ? min($b['booking_ids']) : PHP_INT_MAX;
-            if ($minBkA !== $minBkB) {
-                return $minBkA <=> $minBkB;
+        // Sort rooms by Room Type order: Double -> Triple -> Quad -> Sharing/Six -> Quint -> Single -> Other -> Unassigned (—)
+        $getRoomTypeRank = function (array $room): int {
+            if (empty($room['is_assigned'])) {
+                return 99;
             }
-            return strnatcasecmp($a['room_number'] ?? '', $b['room_number'] ?? '');
-        });
+            $t = strtolower(trim((string) ($room['room_type'] ?? '')));
+            if ($t === '' || in_array($t, ['—', '-', 'pending', 'unassigned'], true)) {
+                return 99;
+            }
+            if (str_contains($t, 'double') || $t === '2' || str_contains($t, '2 bed') || str_contains($t, '2-bed')) {
+                return 1;
+            }
+            if (str_contains($t, 'triple') || $t === '3' || str_contains($t, '3 bed') || str_contains($t, '3-bed')) {
+                return 2;
+            }
+            if (str_contains($t, 'quad') || $t === '4' || str_contains($t, '4 bed') || str_contains($t, '4-bed')) {
+                return 3;
+            }
+            if (str_contains($t, 'sharing') || str_contains($t, 'six') || $t === '6' || str_contains($t, '6 bed') || str_contains($t, '6-bed')) {
+                return 4;
+            }
+            if (str_contains($t, 'quint') || $t === '5' || str_contains($t, '5 bed') || str_contains($t, '5-bed')) {
+                return 5;
+            }
+            if (str_contains($t, 'single') || $t === '1' || str_contains($t, '1 bed') || str_contains($t, '1-bed')) {
+                return 6;
+            }
+            return 7;
+        };
+
+        $sortRoomsByType = function (array &$rooms) use ($getRoomTypeRank): void {
+            uasort($rooms, function ($a, $b) use ($getRoomTypeRank) {
+                $rankA = $getRoomTypeRank($a);
+                $rankB = $getRoomTypeRank($b);
+                if ($rankA !== $rankB) {
+                    return $rankA <=> $rankB;
+                }
+                if ($rankA === 7) {
+                    $typeCmp = strcasecmp((string) ($a['room_type'] ?? ''), (string) ($b['room_type'] ?? ''));
+                    if ($typeCmp !== 0) {
+                        return $typeCmp;
+                    }
+                }
+                $minBkA = !empty($a['booking_ids']) ? min($a['booking_ids']) : PHP_INT_MAX;
+                $minBkB = !empty($b['booking_ids']) ? min($b['booking_ids']) : PHP_INT_MAX;
+                if ($minBkA !== $minBkB) {
+                    return $minBkA <=> $minBkB;
+                }
+                return strnatcasecmp($a['room_number'] ?? '', $b['room_number'] ?? '');
+            });
+        };
+
+        $sortRoomsByType($groupedRooms);
 
         // Ensure occupants inside each assigned room are sorted by booking ID ascending
         foreach ($groupedRooms as &$gRoom) {
@@ -2108,6 +2486,9 @@ class RoomingListController extends Controller
             $totalBedsOccupied += $unassignedPilgrimsCount;
         }
 
+        // Re-apply unified Room Type order across all rooms (Double -> Triple -> Quad -> Sharing/Six -> Other -> Unassigned)
+        $sortRoomsByType($groupedRooms);
+
         // Room Type Breakdown Summary calculation (Double, Triple, Quad, Quint, Six / Sharing, Single)
         $classifyRoomType = function (?string $rawType): string {
             $t = strtolower(trim((string)$rawType));
@@ -2157,15 +2538,15 @@ class RoomingListController extends Controller
                 'pending_pax'    => 0,
                 'total_pax'      => 0,
             ],
-            'Quint' => [
-                'name'           => 'Quint (5 Beds)',
+            'Six / Sharing' => [
+                'name'           => 'Six / Sharing (6 Beds)',
                 'assigned_rooms' => 0,
                 'assigned_pax'   => 0,
                 'pending_pax'    => 0,
                 'total_pax'      => 0,
             ],
-            'Six / Sharing' => [
-                'name'           => 'Six / Sharing (6 Beds)',
+            'Quint' => [
+                'name'           => 'Quint (5 Beds)',
                 'assigned_rooms' => 0,
                 'assigned_pax'   => 0,
                 'pending_pax'    => 0,

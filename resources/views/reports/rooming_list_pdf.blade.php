@@ -1,16 +1,20 @@
 @php
-    $showCol = function($key) use ($visibleColumns) {
+    $defaultCols = ['sr', 'picture', 'hajj-id', 'hb', 'name', 'passport', 'room-typ', 'room-no', 'gender'];
+    $showCol = function($key) use ($visibleColumns, $defaultCols) {
         if ($visibleColumns === null) {
-            return in_array($key, ['sr', 'hajj-id', 'hb', 'passport', 'name', 'room-typ', 'room-no', 'gender', 'picture']);
+            return in_array($key, $defaultCols, true);
         }
-        return in_array($key, $visibleColumns);
+        return in_array($key, $visibleColumns, true);
     };
-    $allKeys = ['sr', 'hajj-id', 'hb', 'passport', 'passport-doi', 'passport-exp', 'cnic', 'name', 'given-name', 'surname', 'father-name', 'dob', 'phone', 'booking-no', 'client', 'room-typ', 'room-no', 'gender', 'picture'];
+    // Exact column order matching Web View (rooming_list.blade.php)
+    $allKeys = ['sr', 'picture', 'hajj-id', 'hb', 'name', 'given-name', 'surname', 'father-name', 'dob', 'passport', 'passport-doi', 'passport-exp', 'cnic', 'phone', 'booking-no', 'client', 'room-typ', 'room-no', 'gender'];
     $colCount = 0;
     foreach ($allKeys as $k) {
         if ($showCol($k)) $colCount++;
     }
-    if ($colCount === 0) $colCount = 9;
+    if ($colCount === 0) {
+        $colCount = count($defaultCols);
+    }
 
     // Use Landscape if more than 7 columns selected, or if passed from controller
     $isLandscape = (isset($paperOrientation) && $paperOrientation === 'landscape') || ($colCount > 7);
@@ -49,24 +53,24 @@
 
     $colWeights = [
         'sr'            => 3,
+        'picture'       => 5,
         'hajj-id'       => 6,
-        'hb'            => 5,
-        'passport'      => 7.5,
-        'passport-doi'  => 5.5,
-        'passport-exp'  => 5.5,
-        'cnic'          => 7.5,
-        'name'          => 12,
+        'hb'            => 5.5,
+        'name'          => 13,
         'given-name'    => 7,
         'surname'       => 6,
         'father-name'   => 8,
         'dob'           => 6,
+        'passport'      => 7.5,
+        'passport-doi'  => 5.5,
+        'passport-exp'  => 5.5,
+        'cnic'          => 7.5,
         'phone'         => 7,
         'booking-no'    => 5.5,
         'client'        => 7,
-        'room-typ'      => 8,
-        'room-no'       => 6,
+        'room-typ'      => 7.5,
+        'room-no'       => 7,
         'gender'        => 5,
-        'picture'       => 4.5,
     ];
 
     $totalWeight = 0;
@@ -86,7 +90,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Official Rooming List & Manifest Report</title>
+    <title>Official Rooming List &amp; Manifest Report</title>
     <style>
         @page {
             margin: {{ $pageMargin }};
@@ -141,8 +145,6 @@
             font-size: {{ $thFontSize }};
             color: #000;
         }
-        
-        /* Official Manifest Table */
         thead {
             display: table-header-group;
         }
@@ -156,14 +158,14 @@
             page-break-inside: auto;
         }
         .manifest-table th {
-            background-color: #f1f5f9;
+            background-color: #f8fafc;
             color: #000;
             font-size: {{ $thFontSize }};
             font-weight: bold;
             text-align: center;
             vertical-align: middle;
             padding: {{ $cellPadding }};
-            border: 1px solid #000;
+            border: 1.5px solid #000;
             text-transform: uppercase;
             word-wrap: break-word;
             overflow: hidden;
@@ -172,7 +174,7 @@
             padding: {{ $cellPadding }};
             vertical-align: middle;
             font-size: {{ $tableFontSize }};
-            border: 0.5px solid #000;
+            border: 0.75px solid #000;
             word-wrap: break-word;
             overflow: hidden;
         }
@@ -180,7 +182,28 @@
             border-top: 1.5px solid #000 !important;
         }
         .room-sub-row td {
-            border-top: 0.5px solid #888 !important;
+            border-top: 0.75px solid #64748b !important;
+        }
+        .pending-row td {
+            background-color: #ffedd5;
+        }
+        .hb-badge {
+            background-color: #0f172a;
+            color: #ffffff;
+            padding: 1.5px 4px;
+            border-radius: 3px;
+            font-weight: bold;
+            display: inline-block;
+            font-size: {{ $colCount >= 11 ? '6.5px' : '7.5px' }};
+        }
+        .pending-badge {
+            background-color: #f59e0b;
+            color: #111827;
+            padding: 1.5px 5px;
+            border-radius: 3px;
+            font-weight: bold;
+            display: inline-block;
+            font-size: {{ $colCount >= 11 ? '7px' : '8px' }};
         }
         .room-typ-cell {
             font-weight: bold;
@@ -189,17 +212,17 @@
             text-transform: uppercase;
             border-left: 1.5px solid #000 !important;
             border-right: 1px solid #000 !important;
-            background-color: #fff;
+            background-color: #ffffff !important;
         }
         .room-no-cell {
             font-weight: 900;
-            font-size: {{ $colCount >= 11 ? '10px' : '12px' }};
+            font-size: {{ $colCount >= 11 ? '9.5px' : '11px' }};
             color: #c00000;
             text-align: center;
             border-left: 1px solid #000 !important;
             border-right: 1.5px solid #000 !important;
-            background-color: #fff;
-            letter-spacing: 0.5px;
+            background-color: #ffffff !important;
+            letter-spacing: 0.4px;
         }
         .gender-male {
             color: #1e3a8a;
@@ -235,27 +258,13 @@
         tr {
             page-break-inside: avoid;
         }
-        .page-num:after {
-            content: counter(page);
-        }
-        .footer {
-            position: fixed;
-            bottom: 0px;
-            left: 0px;
-            right: 0px;
-            font-size: 7.5px;
-            color: #777;
-            text-align: center;
-            border-top: 1px solid #ddd;
-            padding-top: 2px;
-        }
     </style>
 </head>
 <body>
 
     <div class="header-box">
         <div class="header-title">Pirwani Hajj Group</div>
-        <div class="header-subtitle">Official Rooming List & Manifest Report</div>
+        <div class="header-subtitle">Official Rooming List &amp; Manifest Report</div>
         <div class="header-meta">
             Generated on: <strong>{{ date('d M Y, h:i A') }}</strong>
             @if(!empty($hotelFilter)) | Hotel: <strong>{{ is_array($hotelFilter) ? implode(', ', $hotelFilter) : $hotelFilter }}</strong> @endif
@@ -337,37 +346,38 @@
         <thead>
             <tr>
                 @if($showCol('sr')) <th style="width: {{ $getColWidth('sr') }};">SR</th> @endif
+                @if($showCol('picture')) <th style="width: {{ $getColWidth('picture') }};">PICTURE</th> @endif
                 @if($showCol('hajj-id')) <th style="width: {{ $getColWidth('hajj-id') }};">HAJJ ID</th> @endif
                 @if($showCol('hb')) <th style="width: {{ $getColWidth('hb') }};">HB</th> @endif
+                @if($showCol('name')) <th style="width: {{ $getColWidth('name') }}; text-align: left; padding-left: 4px;">FULL NAME</th> @endif
+                @if($showCol('given-name')) <th style="width: {{ $getColWidth('given-name') }}; text-align: left; padding-left: 3px;">GIVEN NAME</th> @endif
+                @if($showCol('surname')) <th style="width: {{ $getColWidth('surname') }}; text-align: left; padding-left: 3px;">SURNAME</th> @endif
+                @if($showCol('father-name')) <th style="width: {{ $getColWidth('father-name') }}; text-align: left; padding-left: 3px;">HUSBAND / FATHER NAME</th> @endif
+                @if($showCol('dob')) <th style="width: {{ $getColWidth('dob') }};">DOB</th> @endif
                 @if($showCol('passport')) <th style="width: {{ $getColWidth('passport') }};">PASSPORT</th> @endif
                 @if($showCol('passport-doi')) <th style="width: {{ $getColWidth('passport-doi') }};">DOI</th> @endif
                 @if($showCol('passport-exp')) <th style="width: {{ $getColWidth('passport-exp') }};">EXPIRY</th> @endif
                 @if($showCol('cnic')) <th style="width: {{ $getColWidth('cnic') }};">CNIC</th> @endif
-                @if($showCol('name')) <th style="width: {{ $getColWidth('name') }}; text-align: left; padding-left: 3px;">FULL NAME</th> @endif
-                @if($showCol('given-name')) <th style="width: {{ $getColWidth('given-name') }}; text-align: left; padding-left: 3px;">GIVEN NAME</th> @endif
-                @if($showCol('surname')) <th style="width: {{ $getColWidth('surname') }}; text-align: left; padding-left: 3px;">SURNAME</th> @endif
-                @if($showCol('father-name')) <th style="width: {{ $getColWidth('father-name') }}; text-align: left; padding-left: 3px;">FATHER NAME</th> @endif
-                @if($showCol('dob')) <th style="width: {{ $getColWidth('dob') }};">DOB</th> @endif
                 @if($showCol('phone')) <th style="width: {{ $getColWidth('phone') }};">PHONE</th> @endif
                 @if($showCol('booking-no')) <th style="width: {{ $getColWidth('booking-no') }};">BOOKING #</th> @endif
-                @if($showCol('client')) <th style="width: {{ $getColWidth('client') }};">CLIENT</th> @endif
+                @if($showCol('client')) <th style="width: {{ $getColWidth('client') }}; text-align: left; padding-left: 3px;">CLIENT / GROUP</th> @endif
                 @if($showCol('room-typ')) <th style="width: {{ $getColWidth('room-typ') }};">ROOM TYP</th> @endif
                 @if($showCol('room-no')) <th style="width: {{ $getColWidth('room-no') }};">ROOM NO</th> @endif
-                @if($showCol('gender')) <th style="width: {{ $getColWidth('gender') }};">Gender</th> @endif
-                @if($showCol('picture')) <th style="width: {{ $getColWidth('picture') }};">Picture</th> @endif
+                @if($showCol('gender')) <th style="width: {{ $getColWidth('gender') }};">GENDER</th> @endif
             </tr>
         </thead>
         <tbody>
             @php $globalSr = 1; @endphp
             @forelse(($groupedRooms ?? $rooms ?? []) as $room)
                 @php
-                    $occupants = $room['occupants'];
+                    $occupants      = array_values($room['occupants'] ?? []);
                     $totalOccupants = count($occupants);
-                    
-                    $rawNum = trim($room['room_number'] ?? '');
-                    $isUnassigned = ($rawNum === 'PENDING' || $rawNum === 'UNASSIGNED' || empty($rawNum) || empty($room['is_assigned']));
-                    $roomDisplayNo = $isUnassigned ? '—' : (str_starts_with(strtoupper($rawNum), 'R') ? strtoupper($rawNum) : ('R' . $rawNum));
-                    
+                    $rowspan        = max(1, $totalOccupants);
+
+                    $rawNum       = trim($room['room_number'] ?? '');
+                    $isPending    = ($rawNum === 'PENDING' || $rawNum === 'UNASSIGNED' || empty($rawNum));
+                    $roomDisplayNo = $isPending ? 'PENDING' : (str_starts_with(strtoupper($rawNum), 'R') ? strtoupper($rawNum) : ('R' . $rawNum));
+
                     $isAllocated = !empty($room['is_assigned']);
                     $rawRoomType = trim($room['room_type'] ?? '');
                     if ($isAllocated && !empty($rawRoomType)) {
@@ -378,45 +388,36 @@
                     } else {
                         $roomTypeDisplay = '—';
                     }
-
-                    $loc = strtolower(trim($room['location'] ?? 'makkah'));
-                    $locLabel = match($loc) {
-                        'makkah'  => 'MAKKAH',
-                        'azizia'  => 'AZIZIA',
-                        'mina'    => 'MINA',
-                        'arafat'  => 'ARAFAT',
-                        'madinah' => 'MADINAH',
-                        'unassigned' => 'UNASSIGNED',
-                        default   => strtoupper($loc),
-                    };
                 @endphp
 
                 @if($totalOccupants === 0)
                     <tr class="room-divider-top">
                         @if($showCol('sr')) <td style="text-align: center; color: #777;">{{ $globalSr++ }}</td> @endif
+                        @if($showCol('picture')) <td style="text-align: center; color: #777;">—</td> @endif
                         @if($showCol('hajj-id')) <td style="text-align: center; color: #777;">—</td> @endif
                         @if($showCol('hb')) <td style="text-align: center; color: #777;">—</td> @endif
-                        @if($showCol('passport')) <td style="text-align: center; color: #777;">—</td> @endif
-                        @if($showCol('passport-doi')) <td style="text-align: center; color: #777;">—</td> @endif
-                        @if($showCol('passport-exp')) <td style="text-align: center; color: #777;">—</td> @endif
-                        @if($showCol('cnic')) <td style="text-align: center; color: #777;">—</td> @endif
                         @if($showCol('name')) <td style="color: #777; font-style: italic;">(Empty Room - {{ $room['total_capacity'] }} Beds Available)</td> @endif
                         @if($showCol('given-name')) <td style="text-align: center; color: #777;">—</td> @endif
                         @if($showCol('surname')) <td style="text-align: center; color: #777;">—</td> @endif
                         @if($showCol('father-name')) <td style="text-align: center; color: #777;">—</td> @endif
                         @if($showCol('dob')) <td style="text-align: center; color: #777;">—</td> @endif
+                        @if($showCol('passport')) <td style="text-align: center; color: #777;">—</td> @endif
+                        @if($showCol('passport-doi')) <td style="text-align: center; color: #777;">—</td> @endif
+                        @if($showCol('passport-exp')) <td style="text-align: center; color: #777;">—</td> @endif
+                        @if($showCol('cnic')) <td style="text-align: center; color: #777;">—</td> @endif
                         @if($showCol('phone')) <td style="text-align: center; color: #777;">—</td> @endif
                         @if($showCol('booking-no')) <td style="text-align: center; color: #777;">—</td> @endif
                         @if($showCol('client')) <td style="text-align: center; color: #777;">—</td> @endif
                         @if($showCol('room-typ'))
-                            <td class="room-typ-cell">
-                                <span style="font-size: 7.5px; color: #555;">{{ $locLabel }}</span><br>
-                                <span>{{ $roomTypeDisplay }}</span>
+                            <td class="room-typ-cell">{{ $roomTypeDisplay }}</td>
+                        @endif
+                        @if($showCol('room-no'))
+                            <td class="room-no-cell">
+                                {{ $roomDisplayNo }}
+                                <div style="font-size: 6px; color: #666; font-weight: normal;">0/{{ $room['total_capacity'] }} Beds</div>
                             </td>
                         @endif
-                        @if($showCol('room-no')) <td class="room-no-cell" style="{{ $isUnassigned ? 'color: #555; font-weight: normal;' : '' }}">{{ $roomDisplayNo }}</td> @endif
                         @if($showCol('gender')) <td style="text-align: center; color: #777;">—</td> @endif
-                        @if($showCol('picture')) <td style="text-align: center; color: #777;">—</td> @endif
                     </tr>
                 @else
                     @foreach($occupants as $oIdx => $occ)
@@ -435,10 +436,36 @@
                             }
                             $isFemale = strtoupper($occ['gender'] ?? 'MALE') === 'FEMALE';
                         @endphp
-                        <tr class="{{ $oIdx === 0 ? 'room-divider-top' : 'room-sub-row' }}">
+                        <tr class="{{ $oIdx === 0 ? 'room-divider-top' : 'room-sub-row' }} {{ $isPending ? 'pending-row' : '' }}">
                             @if($showCol('sr')) <td style="text-align: center; font-weight: bold;">{{ $globalSr++ }}</td> @endif
+                            @if($showCol('picture'))
+                                <td style="text-align: center; padding: 1.5px;">
+                                    @if($photoSrc)
+                                        <img src="{{ $photoSrc }}" class="haji-photo" alt="">
+                                    @else
+                                        <div class="photo-placeholder">—</div>
+                                    @endif
+                                </td>
+                            @endif
                             @if($showCol('hajj-id')) <td style="text-align: center; font-weight: bold; text-transform: uppercase;">{{ !empty($occ['hajj_id']) ? $occ['hajj_id'] : '—' }}</td> @endif
-                            @if($showCol('hb')) <td style="text-align: center; font-weight: bold; text-transform: uppercase;">{{ !empty($occ['hb_number']) ? $occ['hb_number'] : '—' }}</td> @endif
+                            @if($showCol('hb'))
+                                <td style="text-align: center; text-transform: uppercase;">
+                                    @if(!empty($occ['hb_number']))
+                                        <span class="hb-badge">{{ $occ['hb_number'] }}</span>
+                                    @else
+                                        —
+                                    @endif
+                                </td>
+                            @endif
+                            @if($showCol('name'))
+                                <td style="text-align: left; padding-left: 4px; font-weight: bold; text-transform: uppercase; color: #000;">
+                                    {{ $occ['name'] }}
+                                </td>
+                            @endif
+                            @if($showCol('given-name')) <td style="text-align: left; padding-left: 3px; text-transform: uppercase;">{{ $occ['given_name'] ?? '—' }}</td> @endif
+                            @if($showCol('surname')) <td style="text-align: left; padding-left: 3px; text-transform: uppercase;">{{ $occ['surname'] ?? '—' }}</td> @endif
+                            @if($showCol('father-name')) <td style="text-align: left; padding-left: 3px; text-transform: uppercase;">{{ $occ['father_name'] ?? '—' }}</td> @endif
+                            @if($showCol('dob')) <td style="text-align: center;">{{ !empty($occ['dob']) ? date('d/m/Y', strtotime($occ['dob'])) : '—' }}</td> @endif
                             @if($showCol('passport'))
                                 <td style="text-align: center; font-weight: bold; text-transform: uppercase;">
                                     {{ $occ['passport'] }}
@@ -453,43 +480,34 @@
                             @if($showCol('passport-doi')) <td style="text-align: center;">{{ !empty($occ['date_of_issue']) ? date('d/m/Y', strtotime($occ['date_of_issue'])) : '—' }}</td> @endif
                             @if($showCol('passport-exp')) <td style="text-align: center;">{{ !empty($occ['passport_expiry_date']) ? date('d/m/Y', strtotime($occ['passport_expiry_date'])) : '—' }}</td> @endif
                             @if($showCol('cnic')) <td style="text-align: center;">{{ $occ['cnic'] ?? '—' }}</td> @endif
-                            @if($showCol('name'))
-                                <td style="text-align: left; padding-left: 3px; font-weight: bold; text-transform: uppercase; color: #000;">
-                                    {{ $occ['name'] }}
-                                </td>
-                            @endif
-                            @if($showCol('given-name')) <td style="text-align: left; padding-left: 3px;">{{ $occ['given_name'] ?? '—' }}</td> @endif
-                            @if($showCol('surname')) <td style="text-align: left; padding-left: 3px;">{{ $occ['surname'] ?? '—' }}</td> @endif
-                            @if($showCol('father-name')) <td style="text-align: left; padding-left: 3px;">{{ $occ['father_name'] ?? '—' }}</td> @endif
-                            @if($showCol('dob')) <td style="text-align: center;">{{ !empty($occ['dob']) ? date('d/m/Y', strtotime($occ['dob'])) : '—' }}</td> @endif
                             @if($showCol('phone')) <td style="text-align: center;">{{ $occ['phone'] ?? '—' }}</td> @endif
-                            @if($showCol('booking-no')) <td style="text-align: center;">{{ $occ['booking_id'] ?? '—' }}</td> @endif
+                            @if($showCol('booking-no')) <td style="text-align: center; font-weight: bold;">{{ $occ['booking_number'] ?? ($occ['booking_id'] ?? '—') }}</td> @endif
                             @if($showCol('client')) <td style="text-align: left; padding-left: 3px;">{{ $occ['client_name'] ?? '—' }}</td> @endif
-                            @if($showCol('room-typ'))
-                                <td class="room-typ-cell" style="text-align: center;">
-                                    {{ $roomTypeDisplay }}
-                                </td>
+
+                            @if($oIdx === 0)
+                                @if($showCol('room-typ'))
+                                    <td rowspan="{{ $rowspan }}" class="room-typ-cell">
+                                        {{ $roomTypeDisplay }}
+                                    </td>
+                                @endif
+                                @if($showCol('room-no'))
+                                    <td rowspan="{{ $rowspan }}" class="room-no-cell">
+                                        @if($isPending)
+                                            <span class="pending-badge">PENDING</span>
+                                            <div style="font-size: 6.5px; color: #475569; font-weight: bold; margin-top: 2px;">{{ $totalOccupants }} Pax</div>
+                                        @else
+                                            {{ $roomDisplayNo }}
+                                            @if(($room['total_capacity'] ?? 0) > 0)
+                                                <div style="font-size: 6.5px; color: #475569; font-weight: normal; margin-top: 1px;">{{ $room['occupied_beds'] }}/{{ $room['total_capacity'] }} Booked</div>
+                                            @endif
+                                        @endif
+                                    </td>
+                                @endif
                             @endif
-                            @if($showCol('room-no'))
-                                <td class="room-no-cell" style="{{ $isUnassigned ? 'color: #555; font-weight: normal;' : '' }}">
-                                    {{ $roomDisplayNo }}
-                                    @if(!$isUnassigned && $oIdx === 0 && $room['total_capacity'] > 0)
-                                        <div style="font-size: 6px; color: #666; font-weight: normal;">{{ $room['occupied_beds'] }}/{{ $room['total_capacity'] }}</div>
-                                    @endif
-                                </td>
-                            @endif
+
                             @if($showCol('gender'))
                                 <td class="{{ $isFemale ? 'gender-female' : 'gender-male' }}" style="text-transform: uppercase;">
                                     {{ strtoupper($occ['gender']) }}
-                                </td>
-                            @endif
-                            @if($showCol('picture'))
-                                <td style="text-align: center; padding: 1px;">
-                                    @if($photoSrc)
-                                        <img src="{{ $photoSrc }}" class="haji-photo" alt="">
-                                    @else
-                                        <div class="photo-placeholder">—</div>
-                                    @endif
                                 </td>
                             @endif
                         </tr>
