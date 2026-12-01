@@ -138,7 +138,9 @@
         <div class="header-subtitle">Official Care of Persons Report & Booking Manifest</div>
         <div class="header-meta">
             Generated: <strong>{{ date('d M Y, h:i A') }}</strong>
-            @if(!empty($selectedCareOf) && $selectedCareOf !== 'all')
+            @if(!empty($selectedCareOfList))
+                &nbsp;|&nbsp; Care Of: <strong>{{ strtoupper(implode(', ', $selectedCareOfList)) }}</strong>
+            @elseif(!empty($selectedCareOf) && $selectedCareOf !== 'all')
                 &nbsp;|&nbsp; Care Of: <strong>{{ strtoupper($selectedCareOf) }}</strong>
             @endif
             @if(!empty($gender) && $gender !== 'all')

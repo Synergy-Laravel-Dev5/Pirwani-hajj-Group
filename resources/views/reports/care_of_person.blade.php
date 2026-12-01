@@ -183,6 +183,150 @@
         .column-filter-item:hover {
             background-color: #f1f5f9;
         }
+
+        /* Multi-select Select2 clean Bootstrap 5 styling */
+        .select2-container--bootstrap-5 .select2-selection--multiple {
+            position: relative !important;
+            min-height: 38px !important;
+            height: auto !important;
+            max-height: 112px;
+            overflow-y: auto;
+            display: flex !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            gap: 4px;
+            padding: 4px 3.2rem 4px 10px !important;
+            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23343a40' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3e%3c/svg%3e") !important;
+            background-repeat: no-repeat !important;
+            background-position: right 0.75rem center !important;
+            background-size: 14px 11px !important;
+            cursor: text;
+        }
+
+        .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__clear {
+            position: absolute !important;
+            top: 50% !important;
+            right: 2.1rem !important;
+            transform: translateY(-50%) !important;
+            width: 14px !important;
+            height: 14px !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            z-index: 2;
+        }
+
+        .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__rendered {
+            display: flex !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            gap: 4px;
+            padding: 0 !important;
+            margin: 0 !important;
+            width: auto !important;
+            max-width: 100%;
+            list-style: none !important;
+        }
+
+        .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__rendered:empty {
+            display: none !important;
+        }
+
+        .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__choice {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 5px;
+            margin: 0 !important;
+            padding: 2px 8px !important;
+            font-size: 12px !important;
+            font-weight: 600 !important;
+            line-height: 1.35 !important;
+            background-color: #eef2ff !important;
+            color: #0e233e !important;
+            border: 1px solid #c7d2fe !important;
+            border-radius: 5px !important;
+            max-width: 100%;
+        }
+
+        .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__choice__display {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 220px;
+        }
+
+        .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__choice__remove {
+            width: 10px !important;
+            height: 10px !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            opacity: 0.7;
+            flex-shrink: 0;
+        }
+
+        .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__choice__remove:hover {
+            opacity: 1;
+        }
+
+        .select2-container--bootstrap-5 .select2-selection--multiple .select2-search--inline {
+            flex: 1 1 140px !important;
+            width: auto !important;
+            height: auto !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            margin: 0 !important;
+        }
+
+        .select2-container--bootstrap-5 .select2-selection--multiple .select2-search--inline .select2-search__field {
+            border: none !important;
+            outline: none !important;
+            box-shadow: none !important;
+            resize: none !important;
+            background: transparent !important;
+            margin: 0 !important;
+            padding: 2px 2px !important;
+            height: 24px !important;
+            min-height: 24px !important;
+            line-height: 20px !important;
+            font-size: 13.5px !important;
+            color: #212529 !important;
+            width: 100% !important;
+        }
+
+        .select2-container--bootstrap-5 .select2-selection--multiple .select2-search--inline .select2-search__field::placeholder {
+            color: #6c757d !important;
+            opacity: 1 !important;
+        }
+
+        /* Crisp selected & highlighted option contrast inside dropdown */
+        .select2-container--bootstrap-5 .select2-results__option[aria-selected="true"],
+        .select2-container--bootstrap-5 .select2-results__option--selected {
+            background-color: #e0e7ff !important;
+            color: #0e233e !important;
+            font-weight: 600 !important;
+            position: relative;
+            padding-right: 28px !important;
+        }
+
+        .select2-container--bootstrap-5 .select2-results__option[aria-selected="true"]::after,
+        .select2-container--bootstrap-5 .select2-results__option--selected::after {
+            content: "✓";
+            position: absolute;
+            right: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-weight: 700;
+            color: #1d4ed8;
+        }
+
+        .select2-container--bootstrap-5 .select2-results__option--highlighted,
+        .select2-container--bootstrap-5 .select2-results__option--highlighted[aria-selected="true"] {
+            background-color: #0d6efd !important;
+            color: #ffffff !important;
+        }
+
+        .select2-container--bootstrap-5 .select2-results__option--highlighted[aria-selected="true"]::after {
+            color: #ffffff !important;
+        }
     </style>
 
     <div class="content-page">
@@ -234,18 +378,23 @@
                                     </div>
                                 </div>
 
-                                {{-- Care Of Dropdown --}}
+                                {{-- Care Of Dropdown (Multi-Select) --}}
                                 <div class="col-md-6">
                                     <label class="form-label small fw-semibold text-muted mb-1">Care Of Person /
-                                        Agent</label>
-                                    <select name="care_of" id="filterCareOf"
-                                        class="form-select form-select select2-searchable"
-                                        data-placeholder="-- All Care Of Persons --">
-                                        <option value="all">-- All Care Of Persons ({{ $distinctCareOfList->count() }})
-                                            --</option>
+                                        Agent <span class="text-primary fw-normal">(Multi-Select)</span></label>
+                                    @php
+                                        $selectedCareOfUpper = array_map(
+                                            fn($v) => mb_strtoupper(trim((string) $v), 'UTF-8'),
+                                            $selectedCareOfList ?? []
+                                        );
+                                    @endphp
+                                    <select name="care_of[]" id="filterCareOf"
+                                        class="form-select select2-searchable"
+                                        multiple="multiple"
+                                        data-placeholder="-- All Care Of Persons ({{ $distinctCareOfList->count() }}) --">
                                         @foreach ($distinctCareOfList as $co)
                                             <option value="{{ $co }}"
-                                                {{ strtoupper(trim($selectedCareOf ?? '')) == strtoupper(trim($co)) ? 'selected' : '' }}>
+                                                {{ in_array(mb_strtoupper(trim($co), 'UTF-8'), $selectedCareOfUpper) ? 'selected' : '' }}>
                                                 {{ $co }}
                                             </option>
                                         @endforeach
@@ -284,10 +433,15 @@
                                 </div>
 
                                 {{-- Actions & Column Selector --}}
-                                <div class="col-md-3 d-flex gap-1">
-                                    <button type="submit" class="btn btn-primary btn flex-grow-1">
+                                <div class="col-md-4 d-flex gap-2">
+                                    <button type="submit" class="btn btn-primary flex-grow-1">
                                         <i class="mdi mdi-filter me-1"></i> Apply
                                     </button>
+
+                                    <a href="{{ route('report.care-of-person') }}" class="btn btn-outline-secondary"
+                                        title="Reset All Filters">
+                                        <i class="mdi mdi-refresh me-1"></i> Reset
+                                    </a>
 
                                     <div class="dropdown">
                                         <button class="btn btn-outline-dark btn dropdown-toggle" type="button"
@@ -601,11 +755,13 @@
             if (typeof jQuery !== 'undefined' && jQuery.fn.select2) {
                 $('.select2-searchable').each(function() {
                     const $el = $(this);
+                    const isMultiple = $el.prop('multiple');
                     $el.select2({
                         theme: 'bootstrap-5',
                         width: '100%',
                         placeholder: $el.data('placeholder') || 'Select an option',
-                        allowClear: false
+                        allowClear: isMultiple,
+                        closeOnSelect: !isMultiple
                     });
                 });
             }

@@ -18,7 +18,32 @@ class CareOfPersonReportController extends Controller
      */
     private function getCareOfReportData(Request $request)
     {
-        $selectedCareOf = $request->get('care_of');
+        $rawCareOf = $request->input('care_of');
+        $selectedCareOfList = [];
+        if (is_array($rawCareOf)) {
+            foreach ($rawCareOf as $val) {
+                $trimmed = trim((string) $val);
+                if ($trimmed !== '' && strtolower($trimmed) !== 'all') {
+                    $selectedCareOfList[] = $trimmed;
+                }
+            }
+        } elseif (!empty($rawCareOf) && strtolower(trim((string) $rawCareOf)) !== 'all') {
+            $selectedCareOfList[] = trim((string) $rawCareOf);
+        }
+
+        // Deduplicate case-insensitively while preserving order
+        $uniqueCareOf = [];
+        $seenUpper = [];
+        foreach ($selectedCareOfList as $item) {
+            $norm = mb_strtoupper(preg_replace('/\s+/', ' ', $item), 'UTF-8');
+            if (!isset($seenUpper[$norm])) {
+                $seenUpper[$norm] = true;
+                $uniqueCareOf[] = $item;
+            }
+        }
+        $selectedCareOfList = $uniqueCareOf;
+        $selectedCareOf     = !empty($selectedCareOfList) ? implode(', ', $selectedCareOfList) : null;
+
         $packageId      = $request->get('package_id');
         $gender         = $request->get('gender', 'all');
         $search         = $request->get('search');
@@ -46,10 +71,14 @@ class CareOfPersonReportController extends Controller
             ->whereNull('deleted_at')
             ->whereNotIn('status', ['cancelled', 'rejected']);
 
-        // Filter by selected Care Of (normalized comparison)
-        if (!empty($selectedCareOf) && $selectedCareOf !== 'all') {
-            $normalizedSelected = trim($selectedCareOf);
-            $bookingsQuery->whereRaw('TRIM(care_of) = ?', [$normalizedSelected]);
+        // Filter by selected Care Of list (normalized case-insensitive comparison)
+        if (!empty($selectedCareOfList)) {
+            $normalizedValues = array_values(array_unique(array_map(
+                fn($v) => mb_strtoupper(trim($v), 'UTF-8'),
+                $selectedCareOfList
+            )));
+            $placeholders = implode(',', array_fill(0, count($normalizedValues), '?'));
+            $bookingsQuery->whereRaw("UPPER(TRIM(care_of)) IN ({$placeholders})", $normalizedValues);
         }
 
         // Filter by package
@@ -178,6 +207,7 @@ class CareOfPersonReportController extends Controller
             'distinctCareOfList',
             'packages',
             'selectedCareOf',
+            'selectedCareOfList',
             'packageId',
             'gender',
             'search'
@@ -205,6 +235,25 @@ class CareOfPersonReportController extends Controller
         // Normalize whitespace and underscores
         $cleaned = preg_replace('~[\s_]+~', '_', trim($cleaned));
         return trim($cleaned, '_');
+    }
+
+    /**
+     * Build a safe, concise filename suffix for selected Care Of filter(s)
+     */
+    private function buildCareOfFilenameSuffix(array $selectedCareOfList): string
+    {
+        if (empty($selectedCareOfList)) {
+            return '';
+        }
+        if (count($selectedCareOfList) <= 3) {
+            $joined = implode('_', array_map(
+                fn($v) => strtoupper($this->sanitizeFilename($v)),
+                $selectedCareOfList
+            ));
+            $joined = trim(substr($joined, 0, 80), '_');
+            return $joined !== '' ? '_' . $joined : '';
+        }
+        return '_' . count($selectedCareOfList) . '_CARE_OF_PERSONS';
     }
 
     /**
@@ -374,10 +423,7 @@ class CareOfPersonReportController extends Controller
         $pdf->setOption('defaultFont', 'Helvetica');
         $pdf->setOption('dpi', 96);
 
-        $careOfSuffix = '';
-        if (!empty($data['selectedCareOf']) && $data['selectedCareOf'] !== 'all') {
-            $careOfSuffix = '_' . strtoupper($this->sanitizeFilename($data['selectedCareOf']));
-        }
+        $careOfSuffix = $this->buildCareOfFilenameSuffix($data['selectedCareOfList'] ?? []);
         $fileName = 'Care_Of_Persons_Report' . $careOfSuffix . '_' . date('Ymd_His') . '.pdf';
 
         return $pdf->download($fileName);
@@ -460,14 +506,11 @@ class CareOfPersonReportController extends Controller
             $activeCols = $allCols;
         }
 
-        $careOfSuffix = '';
-        if (!empty($data['selectedCareOf']) && $data['selectedCareOf'] !== 'all') {
-            $careOfSuffix = '_' . strtoupper($this->sanitizeFilename($data['selectedCareOf']));
-        }
+        $careOfSuffix = $this->buildCareOfFilenameSuffix($data['selectedCareOfList'] ?? []);
 
         $filterSummary = 'Generated: ' . date('d M Y, h:i A');
-        if (!empty($data['selectedCareOf']) && $data['selectedCareOf'] !== 'all') {
-            $filterSummary .= ' | Care Of: ' . strtoupper($data['selectedCareOf']);
+        if (!empty($data['selectedCareOfList'])) {
+            $filterSummary .= ' | Care Of: ' . strtoupper(implode(', ', $data['selectedCareOfList']));
         }
         if (!empty($data['gender']) && $data['gender'] !== 'all') {
             $filterSummary .= ' | Gender: ' . strtoupper($data['gender']);
