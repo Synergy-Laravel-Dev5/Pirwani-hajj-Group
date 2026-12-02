@@ -166,9 +166,16 @@ class HotelSaleController extends Controller
                 }
                 $nights = max(1, $nights);
 
-                // Manual Hijri dates (do not auto-populate from Check-In / Check-Out)
+                // Auto populate Hijri dates if not explicitly provided
                 $hijriIn = !empty($item['hijri_check_in']) ? trim($item['hijri_check_in']) : null;
+                if (empty($hijriIn) && $checkIn) {
+                    $hijriIn = HotelSale::gregorianToHijri($checkIn);
+                }
+
                 $hijriOut = !empty($item['hijri_check_out']) ? trim($item['hijri_check_out']) : null;
+                if (empty($hijriOut) && $checkOut) {
+                    $hijriOut = HotelSale::gregorianToHijri($checkOut);
+                }
 
                 $allotmentBasis = strtolower(trim($item['allotment_basis'] ?? 'room'));
                 if (!in_array($allotmentBasis, ['room', 'bed', 'per_night'])) {
@@ -378,9 +385,16 @@ class HotelSaleController extends Controller
                 }
                 $nights = max(1, $nights);
 
-                // Manual Hijri dates (do not auto-populate from Check-In / Check-Out)
+                // Auto populate Hijri dates if not explicitly provided
                 $hijriIn = !empty($item['hijri_check_in']) ? trim($item['hijri_check_in']) : null;
+                if (empty($hijriIn) && $checkIn) {
+                    $hijriIn = HotelSale::gregorianToHijri($checkIn);
+                }
+
                 $hijriOut = !empty($item['hijri_check_out']) ? trim($item['hijri_check_out']) : null;
+                if (empty($hijriOut) && $checkOut) {
+                    $hijriOut = HotelSale::gregorianToHijri($checkOut);
+                }
 
                 $allotmentBasis = strtolower(trim($item['allotment_basis'] ?? 'room'));
                 if (!in_array($allotmentBasis, ['room', 'bed', 'per_night'])) {
