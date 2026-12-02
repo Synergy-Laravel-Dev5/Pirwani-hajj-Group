@@ -1486,10 +1486,13 @@
             }
         }, true);
 
-        // Ensure all quantities are valid integers on form submit
-        const editForm = document.querySelector('form');
+        // Ensure all quantities and Hijri/English fields are synced on form submit
+        const editForm = document.getElementById('hotelSaleForm') || document.querySelector('form');
         if (editForm) {
             editForm.addEventListener('submit', function () {
+                document.querySelectorAll('.hotel-card').forEach(card => {
+                    syncHotelToRooms(card.getAttribute('data-hotel-idx'));
+                });
                 document.querySelectorAll('.room-qty-input').forEach(inp => {
                     const val = parseInt(inp.value, 10);
                     if (isNaN(val) || val < 1) {
