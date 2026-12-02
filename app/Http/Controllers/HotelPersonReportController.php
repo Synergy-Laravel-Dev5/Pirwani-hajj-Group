@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ReportExportHelpers;
 use App\Models\Booking;
 use App\Models\BookingHotel;
 use App\Models\BookingPerson;
@@ -14,7 +15,7 @@ use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 
 class HotelPersonReportController extends Controller
 {
-    use AuthorizesRequests;
+    use AuthorizesRequests, ReportExportHelpers;
 
     public function index(Request $request)
     {
@@ -27,23 +28,20 @@ class HotelPersonReportController extends Controller
     public function exportPdf(Request $request)
     {
         $this->authorize('hotel_person_report_export');
-        $data = $this->getFilteredData($request);
+        @set_time_limit(600);
+        @ini_set('memory_limit', '2048M');
 
-        $visibleCols = null;
-        if ($request->has('columns')) {
-            $raw = trim($request->get('columns'));
-            if ($raw === 'none' || $raw === '') {
-                $visibleCols = [];
-            } else {
-                $visibleCols = array_values(array_filter(array_map('trim', explode(',', $raw)), fn($v) => $v !== ''));
+        $data = $this->getFilteredData($request);
+        $data['visibleColumns'] = $this->parseVisibleColumns($request);
+
+        $thumbDir = $this->ensureThumbnailDir();
+        foreach ($data['hotelStays'] ?? [] as $stay) {
+            foreach ($stay->booking?->persons ?? [] as $person) {
+                if (!empty($person->photo)) {
+                    $person->thumb_photo = $this->getFastThumbnail($person->photo, $thumbDir, 60, 72);
+                }
             }
         }
-        $data['visibleColumns'] = $visibleCols;
-
-        $pdf = Pdf::loadView('reports.hotel_person_pdf', $data);
-        $pdf->setPaper('A4', 'landscape');
-        $pdf->setOption('isHtml5ParserEnabled', true);
-        $pdf->setOption('isRemoteEnabled', true);
 
         $hotelString  = is_array($data['hotelFilter'] ?? null) ? implode('_', $data['hotelFilter']) : ($data['hotelFilter'] ?? '');
         $hotelPart    = !empty($hotelString) ? '_' . strtoupper(preg_replace('/[^A-Za-z0-9]/', '_', $hotelString)) : '';
@@ -51,85 +49,139 @@ class HotelPersonReportController extends Controller
         $phasePart    = ($data['locationFilter'] === 'azizia' && in_array($data['aziziaPhase'] ?? '', ['first', 'second'])) ? '_' . strtoupper($data['aziziaPhase']) . '_PHASE' : '';
         $fileName     = 'Official_Hotel_Person_Report' . $hotelPart . $locationPart . $phasePart . '_' . date('Ymd_His') . '.pdf';
 
-        return $pdf->download($fileName);
+        return $this->renderFastPdfDownload('reports.hotel_person_pdf', $data, $fileName, 'landscape');
     }
 
     public function exportExcel(Request $request)
     {
         $this->authorize('hotel_person_report_export');
-        @set_time_limit(180);
-        @ini_set('memory_limit', '512M');
+        @set_time_limit(300);
+        @ini_set('memory_limit', '1024M');
 
-        $data       = $this->getFilteredData($request);
-        $hotelStays = $data['hotelStays'];
+        $data        = $this->getFilteredData($request);
+        $hotelStays  = $data['hotelStays'];
+        $visibleCols = $this->parseVisibleColumns($request);
+
+        $allColDefs = [
+            'sr'           => ['label' => 'SR',               'width' => 6,  'hStyle' => 5],
+            'picture'      => ['label' => 'PICTURE',          'width' => 11, 'hStyle' => 5],
+            'hajj-id'      => ['label' => 'HAJJ ID',          'width' => 13, 'hStyle' => 5],
+            'hb'           => ['label' => 'HB #',             'width' => 12, 'hStyle' => 5],
+            'pilgrim'      => ['label' => 'PILGRIM NAME',     'width' => 28, 'hStyle' => 6],
+            'given-name'   => ['label' => 'GIVEN NAME',       'width' => 18, 'hStyle' => 6],
+            'surname'      => ['label' => 'SURNAME',          'width' => 18, 'hStyle' => 6],
+            'father-name'  => ['label' => 'FATHER / HUSBAND', 'width' => 22, 'hStyle' => 6],
+            'gender'       => ['label' => 'GENDER',           'width' => 11, 'hStyle' => 5],
+            'passport'     => ['label' => 'PASSPORT',         'width' => 15, 'hStyle' => 5],
+            'passport-doi' => ['label' => 'DOI',              'width' => 13, 'hStyle' => 5],
+            'passport-exp' => ['label' => 'EXPIRY',           'width' => 13, 'hStyle' => 5],
+            'hotel'        => ['label' => 'HOTEL NAME',       'width' => 24, 'hStyle' => 6],
+            'location'     => ['label' => 'LOCATION',         'width' => 18, 'hStyle' => 5],
+            'room'         => ['label' => 'ROOM TYPE',        'width' => 18, 'hStyle' => 5],
+            'room-no'      => ['label' => 'ROOM NO',          'width' => 13, 'hStyle' => 5],
+            'checkin'      => ['label' => 'CHECK-IN',         'width' => 16, 'hStyle' => 5],
+            'checkout'     => ['label' => 'CHECK-OUT',        'width' => 16, 'hStyle' => 5],
+            'nights'       => ['label' => 'NIGHTS',           'width' => 10, 'hStyle' => 5],
+            'maktab'       => ['label' => 'MAKTAB',           'width' => 16, 'hStyle' => 5],
+            'package'      => ['label' => 'PACKAGE',          'width' => 22, 'hStyle' => 6],
+            'voucher'      => ['label' => 'VOUCHER #',        'width' => 16, 'hStyle' => 5],
+            'client'       => ['label' => 'CLIENT / GROUP',   'width' => 22, 'hStyle' => 6],
+            'status'       => ['label' => 'STATUS',           'width' => 15, 'hStyle' => 5],
+        ];
+        $defaultKeys = ['sr', 'picture', 'hajj-id', 'hb', 'pilgrim', 'gender', 'passport', 'hotel', 'location', 'room', 'room-no', 'checkin', 'checkout', 'nights', 'package', 'voucher', 'status'];
+
+        $activeKeys = $visibleCols !== null
+            ? array_values(array_filter($visibleCols, fn($k) => isset($allColDefs[$k])))
+            : $defaultKeys;
+        if (empty($activeKeys)) {
+            $activeKeys = $defaultKeys;
+        }
+        $activeCols = [];
+        foreach ($activeKeys as $k) {
+            $activeCols[$k] = $allColDefs[$k];
+        }
 
         $hotelString   = is_array($data['hotelFilter'] ?? null) ? implode('_', $data['hotelFilter']) : ($data['hotelFilter'] ?? '');
         $hotelPart     = !empty($hotelString) ? '_' . strtoupper(preg_replace('/[^A-Za-z0-9]/', '_', $hotelString)) : '';
         $locationPart  = (!empty($data['locationFilter']) && $data['locationFilter'] !== 'all') ? '_' . strtoupper($data['locationFilter']) : '';
         $phasePart     = ($data['locationFilter'] === 'azizia' && in_array($data['aziziaPhase'] ?? '', ['first', 'second'])) ? '_' . strtoupper($data['aziziaPhase']) . '_PHASE' : '';
         $fileName      = 'Official_Hotel_Person_Report' . $hotelPart . $locationPart . $phasePart . '_' . date('Ymd_His') . '.xlsx';
-        
+
         $hotelLabel    = is_array($data['hotelFilter'] ?? null) ? (empty($data['hotelFilter']) ? 'ALL' : implode(', ', $data['hotelFilter'])) : ($data['hotelFilter'] ?: 'ALL');
         $phaseLabel    = ($data['locationFilter'] === 'azizia') ? ' (Azizia Phase: ' . strtoupper($data['aziziaPhase'] ?? 'BOTH') . ')' : '';
-        $filterSummary = 'Generated: ' . date('d M Y, h:i A') . ' | Hotel: ' . $hotelLabel . ' | Location: ' . strtoupper($data['locationFilter'] ?: 'ALL') . $phaseLabel;
+        $filterSummary = 'Generated: ' . date('d M Y, h:i A')
+            . ' | Location: ' . strtoupper($data['locationFilter'] ?: 'ALL') . $phaseLabel
+            . ' | Hotel: ' . $hotelLabel
+            . (!empty($data['fromDate']) || !empty($data['toDate']) ? ' | Dates: ' . ($data['fromDate'] ?: 'Any') . ' to ' . ($data['toDate'] ?: 'Any') : '')
+            . (!empty($data['search']) ? ' | Search: "' . $data['search'] . '"' : '');
 
-        // Check if PhpSpreadsheet is available
-        if (!class_exists(\PhpOffice\PhpSpreadsheet\Spreadsheet::class)) {
+        $thumbDir = $this->ensureThumbnailDir();
+
+        // Fallback HTML .xls if ZipArchive is unavailable
+        if (!class_exists(\ZipArchive::class)) {
             $xlsFileName = str_replace('.xlsx', '.xls', $fileName);
-            return response()->streamDownload(function () use ($hotelStays, $filterSummary) {
+            return response()->streamDownload(function () use ($hotelStays, $activeCols, $filterSummary) {
                 echo '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">';
-                echo '<head><meta charset="UTF-8"><style>table{border-collapse:collapse;width:100%;} th,td{border:1px solid #000;padding:6px;font-family:Arial,sans-serif;font-size:11px;} th{background-color:#0f172a;color:#fff;font-weight:bold;text-align:center;} .text-center{text-align:center;} .fw-bold{font-weight:bold;}</style></head><body>';
+                echo '<head><meta charset="UTF-8"><style>table{border-collapse:collapse;width:100%;} th,td{border:1px solid #475569;padding:6px;font-family:Arial,sans-serif;font-size:11px;vertical-align:middle;} th{background-color:#f1f5f9;color:#0f172a;font-weight:bold;text-align:center;} .text-center{text-align:center;} .fw-bold{font-weight:bold;}</style></head><body>';
                 echo '<h2>PIRWANI HAJJ GROUP - HOTEL & LOCATION PERSON OCCUPANCY REPORT</h2>';
                 echo '<p>' . htmlspecialchars($filterSummary) . '</p>';
                 echo '<table><thead><tr>';
-                echo '<th>SR</th><th>HAJJ ID</th><th>HB #</th><th>PILGRIM FULL NAME</th><th>GIVEN NAME</th><th>SURNAME</th><th>HUSBAND / FATHER NAME</th><th>GENDER</th><th>PASSPORT NO</th><th>DOI</th><th>EXPIRY</th><th>HOTEL NAME</th><th>LOCATION</th><th>ROOM TYPE</th><th>ROOM NO</th><th>CHECK-IN</th><th>CHECK-OUT</th><th>NIGHTS</th><th>MAKTAB / CAMP</th><th>PACKAGE</th><th>VOUCHER #</th><th>BOOKING #</th><th>STATUS</th>';
+                foreach ($activeCols as $cdef) {
+                    echo '<th>' . htmlspecialchars($cdef['label']) . '</th>';
+                }
                 echo '</tr></thead><tbody>';
 
                 $sr = 1;
                 foreach ($hotelStays as $stay) {
                     $b = $stay->booking;
-                    $persons = $b ? $b->persons : collect([]);
+                    $persons = $b ? $b->persons : collect();
                     if ($persons->isEmpty()) {
-                        $persons = collect([(object)[
-                            'full_name' => $b?->client?->name ?? 'Guest',
-                            'given_name' => '', 'surname' => '', 'father_name' => '',
-                            'hajj_id' => '', 'hb_number' => '', 'gender' => '',
-                            'passport_number' => $b?->passport_number ?? '',
-                            'date_of_issue' => '', 'passport_expiry_date' => '',
-                        ]]);
+                        $persons = collect([(object) ['full_name' => $b?->client?->name ?? 'Direct Pilgrim', 'passport_number' => $b?->passport_number ?? '']]);
                     }
-
-                    $checkInStr  = $stay->check_in ? date('d/m/Y', strtotime($stay->check_in)) : '—';
-                    $checkOutStr = $stay->check_out ? date('d/m/Y', strtotime($stay->check_out)) : '—';
-                    $nights      = ($stay->check_in && $stay->check_out) ? \Carbon\Carbon::parse($stay->check_in)->diffInDays(\Carbon\Carbon::parse($stay->check_out)) : '—';
-                    $maktabStr   = $b?->camp ?: ($b?->package?->camp_category ? 'Maktab ' . $b->package->camp_category : '—');
-                    $displayHotel = $stay->clean_hotel_name ?? ($stay->hotel_name ?? '');
+                    $paxCount = $persons->count();
+                    $ci = $stay->check_in ? Carbon::parse($stay->check_in) : null;
+                    $co = $stay->check_out ? Carbon::parse($stay->check_out) : null;
+                    $nights = $stay->no_of_nights ?: ($ci && $co ? $ci->diffInDays($co) : 0);
+                    $campVal = $b?->camp ?: ($b?->package?->camp_category ? 'Maktab ' . $b->package->camp_category : '—');
+                    $displayHotel = $stay->clean_hotel_name ?? ($stay->hotel_name ?: 'Hotel Not Specified');
+                    $locStr = strtoupper($stay->clean_location ?? ($stay->location ?? ''));
+                    $azLabel = $stay->azizia_phase_name ?? ($stay->azizia_phase_label ?? '');
+                    $statusTxt = $this->resolveStayStatusText($stay->check_in, $stay->check_out, 'Today');
+                    $voucherNo = $b ? ($b->voucher_number ?? 'UB' . str_pad($b->id ?? 0, 6, '0', STR_PAD_LEFT)) : '—';
+                    $bookingRef = $b?->booking_number ?? ($b?->id ? '#' . $b->id : '');
 
                     foreach ($persons as $p) {
                         echo '<tr>';
-                        echo '<td class="text-center">' . $sr++ . '</td>';
-                        echo '<td class="text-center">' . htmlspecialchars($p->hajj_id ?? '') . '</td>';
-                        echo '<td class="text-center">' . htmlspecialchars($p->hb_number ?? '') . '</td>';
-                        echo '<td class="fw-bold">' . htmlspecialchars($p->full_name ?? '') . '</td>';
-                        echo '<td>' . htmlspecialchars($p->given_name ?? '') . '</td>';
-                        echo '<td>' . htmlspecialchars($p->surname ?? '') . '</td>';
-                        echo '<td>' . htmlspecialchars($p->father_name ?? ($p->husband_or_father_name ?? '')) . '</td>';
-                        echo '<td class="text-center">' . strtoupper($p->gender ?? '') . '</td>';
-                        echo '<td class="text-center fw-bold">' . htmlspecialchars($p->passport_number ?? '') . '</td>';
-                        echo '<td class="text-center">' . (!empty($p->date_of_issue) ? date('d/m/Y', strtotime($p->date_of_issue)) : '') . '</td>';
-                        echo '<td class="text-center">' . (!empty($p->passport_expiry_date) ? date('d/m/Y', strtotime($p->passport_expiry_date)) : '') . '</td>';
-                        echo '<td class="fw-bold">' . htmlspecialchars($displayHotel) . '</td>';
-                        echo '<td class="text-center">' . strtoupper($stay->clean_location ?? ($stay->location ?? '')) . '</td>';
-                        echo '<td class="text-center">' . strtoupper($stay->room_type ?? '') . '</td>';
-                        echo '<td class="text-center fw-bold">' . htmlspecialchars($stay->room_number ?? '—') . '</td>';
-                        echo '<td class="text-center">' . $checkInStr . '</td>';
-                        echo '<td class="text-center">' . $checkOutStr . '</td>';
-                        echo '<td class="text-center">' . $nights . '</td>';
-                        echo '<td class="text-center">' . htmlspecialchars($maktabStr) . '</td>';
-                        echo '<td>' . htmlspecialchars($b?->package?->package_title ?? ($b?->package?->name ?? '—')) . '</td>';
-                        echo '<td class="text-center fw-bold">' . htmlspecialchars($b?->voucher_number ?? '') . '</td>';
-                        echo '<td class="text-center">' . htmlspecialchars($b?->booking_number ?? $b?->id) . '</td>';
-                        echo '<td class="text-center">Active</td>';
+                        foreach ($activeCols as $k => $cdef) {
+                            $val = match ($k) {
+                                'sr'           => (string) $sr++,
+                                'picture'      => !empty($p->photo) ? 'Photo' : '—',
+                                'hajj-id'      => $p->hajj_id ?? '—',
+                                'hb'           => $p->hb_number ?? '—',
+                                'pilgrim'      => ($p->full_name ?? '—') . (!empty($p->is_family_head) ? ' [Head]' : ''),
+                                'given-name'   => $p->given_name ?? '—',
+                                'surname'      => $p->surname ?? '—',
+                                'father-name'  => $p->father_name ?? ($p->husband_or_father_name ?? '—'),
+                                'gender'       => strtoupper($p->gender ?? '—'),
+                                'passport'     => $p->passport_number ?? '—',
+                                'passport-doi' => !empty($p->date_of_issue) ? date('d/m/Y', strtotime($p->date_of_issue)) : '—',
+                                'passport-exp' => !empty($p->passport_expiry_date) ? date('d/m/Y', strtotime($p->passport_expiry_date)) : '—',
+                                'hotel'        => strtoupper($displayHotel),
+                                'location'     => $locStr . ($azLabel ? ' (' . $azLabel . ')' : ''),
+                                'room'         => ucfirst($stay->room_type ?: 'Standard') . ' (' . ($stay->no_of_rooms ?: 1) . ' Rm, ' . $paxCount . ' Pax)',
+                                'room-no'      => $stay->room_number ?: '—',
+                                'checkin'      => $ci ? $ci->format('d M Y') : '—',
+                                'checkout'     => $co ? $co->format('d M Y') : '—',
+                                'nights'       => $nights . ' N',
+                                'maktab'       => $campVal,
+                                'package'      => $b?->package ? ($b->package->package_title ?: ($b->package->name ?: 'Pkg #' . $b->package->id)) : '—',
+                                'voucher'      => $voucherNo . ($bookingRef ? ' (' . $bookingRef . ')' : ''),
+                                'client'       => $b?->client?->name ?? ($b?->company?->company_name ?? '—'),
+                                'status'       => $statusTxt,
+                                default        => '—',
+                            };
+                            echo '<td>' . htmlspecialchars($val) . '</td>';
+                        }
                         echo '</tr>';
                     }
                 }
@@ -140,104 +192,229 @@ class HotelPersonReportController extends Controller
             ]);
         }
 
-        // PhpSpreadsheet Export
-        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
-        $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle('Hotel Person Occupancy');
-
-        // Main Title
-        $sheet->mergeCells('A1:W1');
-        $sheet->setCellValue('A1', 'PIRWANI HAJJ GROUP - HOTEL & LOCATION PERSON OCCUPANCY REPORT');
-        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(16)->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color(\PhpOffice\PhpSpreadsheet\Style\Color::COLOR_DARKBLUE));
-        $sheet->getStyle('A1')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-
-        // Subtitle
-        $sheet->mergeCells('A2:W2');
-        $sheet->setCellValue('A2', $filterSummary);
-        $sheet->getStyle('A2')->getFont()->setItalic(true)->setSize(10)->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('666666'));
-        $sheet->getStyle('A2')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-
-        $headers = [
-            'SR', 'HAJJ ID', 'HB #', 'PILGRIM FULL NAME', 'GIVEN NAME', 'SURNAME', 'HUSBAND / FATHER NAME',
-            'GENDER', 'PASSPORT NO', 'DOI', 'EXPIRY', 'HOTEL NAME', 'LOCATION', 'ROOM TYPE', 'ROOM NO',
-            'CHECK-IN', 'CHECK-OUT', 'NIGHTS', 'MAKTAB / CAMP', 'PACKAGE', 'VOUCHER #', 'BOOKING #', 'STATUS'
-        ];
-
-        $col = 'A';
-        foreach ($headers as $h) {
-            $sheet->setCellValue($col . '4', $h);
-            $sheet->getStyle($col . '4')->getFont()->setBold(true)->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color(\PhpOffice\PhpSpreadsheet\Style\Color::COLOR_WHITE));
-            $sheet->getStyle($col . '4')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('FF0F172A');
-            $sheet->getStyle($col . '4')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-            $col++;
+        // Native .xlsx builder with KPIs, exact columns, embedded photos, and vertically merged stay cells
+        $tmpFile = tempnam(sys_get_temp_dir(), 'hpr_xlsx_');
+        $zip = new \ZipArchive();
+        if ($zip->open($tmpFile, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            abort(500, 'Could not initialize XLSX archive.');
         }
 
-        $rowNum = 5;
+        $xmlStr = fn($val) => htmlspecialchars((string) $val, ENT_XML1, 'UTF-8');
+        $colCount = count($activeCols);
+        $lastColLetter = $this->colLetter($colCount);
+        $colPosByKey = [];
+        $idxCounter = 0;
+        foreach (array_keys($activeCols) as $k) {
+            $colPosByKey[$k] = $idxCounter++;
+        }
+
+        $rowsXml = '';
+        $mergeCells = [
+            'A1:' . $lastColLetter . '1',
+            'A2:' . $lastColLetter . '2',
+        ];
+        $drawingsXmlArr = [];
+        $drawingRelsArr = [];
+        $mediaCount = 0;
+
+        // Row 1: Title Banner
+        $rowsXml .= '<row r="1" ht="28" customHeight="1">';
+        $rowsXml .= '<c r="A1" t="inlineStr" s="1"><is><t>' . $xmlStr('PIRWANI HAJJ GROUP — HOTEL & LOCATION PERSON OCCUPANCY REPORT') . '</t></is></c>';
+        for ($c = 2; $c <= $colCount; $c++) {
+            $rowsXml .= '<c r="' . $this->colLetter($c) . '1" s="1"/>';
+        }
+        $rowsXml .= '</row>';
+
+        // Row 2: Filter Subtitle
+        $rowsXml .= '<row r="2" ht="19" customHeight="1">';
+        $rowsXml .= '<c r="A2" t="inlineStr" s="2"><is><t>' . $xmlStr($filterSummary) . '</t></is></c>';
+        for ($c = 2; $c <= $colCount; $c++) {
+            $rowsXml .= '<c r="' . $this->colLetter($c) . '2" s="2"/>';
+        }
+        $rowsXml .= '</row>';
+
+        // Rows 3-4: KPI Summary Strip
+        $locBk = $data['locationBreakdown'] ?? [];
+        $kpis = [
+            ['label' => 'TOTAL PERSONS',  'val' => $data['totalPersons'] ?? 0],
+            ['label' => 'UNIQUE PILGRIMS','val' => $data['totalUniquePersons'] ?? 0],
+            ['label' => 'HOTEL STAYS',    'val' => $data['totalStays'] ?? 0],
+            ['label' => 'TOTAL ROOMS',    'val' => $data['totalRooms'] ?? 0],
+            ['label' => 'MAKKAH PAX',     'val' => $locBk['makkah']['persons'] ?? 0],
+            ['label' => 'AZIZIA PAX',     'val' => $locBk['azizia']['persons'] ?? 0],
+            ['label' => 'MADINAH PAX',    'val' => $locBk['madinah']['persons'] ?? 0],
+            ['label' => 'MINA PAX',       'val' => $locBk['mina']['persons'] ?? 0],
+        ];
+        $kpiRowHdr = '<row r="3" ht="16" customHeight="1">';
+        $kpiRowVal = '<row r="4" ht="20" customHeight="1">';
+        for ($c = 0; $c < min(count($kpis), $colCount); $c++) {
+            $cl = $this->colLetter($c + 1);
+            $kpiRowHdr .= '<c r="' . $cl . '3" t="inlineStr" s="3"><is><t>' . $xmlStr($kpis[$c]['label']) . '</t></is></c>';
+            $kpiRowVal .= '<c r="' . $cl . '4" t="inlineStr" s="4"><is><t>' . $xmlStr($kpis[$c]['val']) . '</t></is></c>';
+        }
+        $kpiRowHdr .= '</row>';
+        $kpiRowVal .= '</row>';
+        $rowsXml .= $kpiRowHdr . $kpiRowVal;
+
+        // Row 5: Blank Spacer
+        $rowsXml .= '<row r="5" ht="8" customHeight="1"/>';
+
+        // Row 6: Table Headers
+        $rowsXml .= '<row r="6" ht="24" customHeight="1">';
+        $ci = 1;
+        foreach ($activeCols as $k => $cdef) {
+            $cl = $this->colLetter($ci++);
+            $rowsXml .= '<c r="' . $cl . '6" t="inlineStr" s="' . $cdef['hStyle'] . '"><is><t>' . $xmlStr($cdef['label']) . '</t></is></c>';
+        }
+        $rowsXml .= '</row>';
+
+        $rowNum = 7;
         $sr = 1;
+        $hasPhotoCol = isset($colPosByKey['picture']);
+        $photoCol0 = $colPosByKey['picture'] ?? 1;
+        $stayMergedKeys = ['hotel', 'location', 'room', 'room-no', 'checkin', 'checkout', 'nights', 'maktab', 'package', 'voucher', 'client', 'status'];
+
         foreach ($hotelStays as $stay) {
-            $b = $stay->booking;
-            $persons = $b ? $b->persons : collect([]);
+            $booking = $stay->booking;
+            $persons = $booking?->persons ?? collect();
             if ($persons->isEmpty()) {
-                $persons = collect([(object)[
-                    'full_name' => $b?->client?->name ?? 'Guest',
-                    'given_name' => '', 'surname' => '', 'father_name' => '',
-                    'hajj_id' => '', 'hb_number' => '', 'gender' => '',
-                    'passport_number' => $b?->passport_number ?? '',
-                    'date_of_issue' => '', 'passport_expiry_date' => '',
+                $persons = collect([(object) [
+                    'full_name'            => $booking?->client?->name ?? 'Direct Pilgrim',
+                    'given_name'           => '',
+                    'surname'              => '',
+                    'father_name'          => '',
+                    'hajj_id'              => '',
+                    'hb_number'            => '',
+                    'gender'               => '',
+                    'passport_number'      => $booking?->passport_number ?? '',
+                    'date_of_issue'        => '',
+                    'passport_expiry_date' => '',
+                    'photo'                => '',
+                    'is_family_head'       => false,
                 ]]);
             }
 
-            $checkInStr  = $stay->check_in ? date('d/m/Y', strtotime($stay->check_in)) : '—';
-            $checkOutStr = $stay->check_out ? date('d/m/Y', strtotime($stay->check_out)) : '—';
-            $nights      = ($stay->check_in && $stay->check_out) ? \Carbon\Carbon::parse($stay->check_in)->diffInDays(\Carbon\Carbon::parse($stay->check_out)) : '—';
-            $maktabStr   = $b?->camp ?: ($b?->package?->camp_category ? 'Maktab ' . $b->package->camp_category : '—');
-            $displayHotel = $stay->clean_hotel_name ?? ($stay->hotel_name ?? '');
+            $paxCount = $persons->count();
+            $startRow = $rowNum;
+            $endRow   = $rowNum + $paxCount - 1;
 
-            foreach ($persons as $p) {
-                $sheet->setCellValue('A' . $rowNum, $sr++);
-                $sheet->setCellValue('B' . $rowNum, $p->hajj_id ?? '');
-                $sheet->setCellValue('C' . $rowNum, $p->hb_number ?? '');
-                $sheet->setCellValue('D' . $rowNum, $p->full_name ?? '');
-                $sheet->setCellValue('E' . $rowNum, $p->given_name ?? '');
-                $sheet->setCellValue('F' . $rowNum, $p->surname ?? '');
-                $sheet->setCellValue('G' . $rowNum, $p->father_name ?? ($p->husband_or_father_name ?? ''));
-                $sheet->setCellValue('H' . $rowNum, strtoupper($p->gender ?? ''));
-                $sheet->setCellValue('I' . $rowNum, $p->passport_number ?? '');
-                $sheet->setCellValue('J' . $rowNum, !empty($p->date_of_issue) ? date('d/m/Y', strtotime($p->date_of_issue)) : '');
-                $sheet->setCellValue('K' . $rowNum, !empty($p->passport_expiry_date) ? date('d/m/Y', strtotime($p->passport_expiry_date)) : '');
-                $sheet->setCellValue('L' . $rowNum, $displayHotel);
-                $sheet->setCellValue('M' . $rowNum, strtoupper($stay->clean_location ?? ($stay->location ?? '')));
-                $sheet->setCellValue('N' . $rowNum, strtoupper($stay->room_type ?? ''));
-                $sheet->setCellValue('O' . $rowNum, $stay->room_number ?? '—');
-                $sheet->setCellValue('P' . $rowNum, $checkInStr);
-                $sheet->setCellValue('Q' . $rowNum, $checkOutStr);
-                $sheet->setCellValue('R' . $rowNum, $nights);
-                $sheet->setCellValue('S' . $rowNum, $maktabStr);
-                $sheet->setCellValue('T' . $rowNum, $b?->package?->package_title ?? ($b?->package?->name ?? '—'));
-                $sheet->setCellValue('U' . $rowNum, $b?->voucher_number ?? '');
-                $sheet->setCellValue('V' . $rowNum, $b?->booking_number ?? $b?->id);
-                $sheet->setCellValue('W' . $rowNum, 'Active');
+            $ci = $stay->check_in ? Carbon::parse($stay->check_in) : null;
+            $co = $stay->check_out ? Carbon::parse($stay->check_out) : null;
+            $nights = $stay->no_of_nights ?: ($ci && $co ? $ci->diffInDays($co) : 0);
+            $displayHotel = strtoupper($stay->clean_hotel_name ?? ($stay->hotel_name ?: 'Hotel Not Specified'));
+            $loc = strtolower(trim($stay->clean_location ?? ($stay->location ?? '')));
+            $azLabel = $stay->azizia_phase_name ?? ($stay->azizia_phase_label ?? '');
+            $locVal = strtoupper($loc ?: 'LOCATION') . ($loc === 'azizia' && $azLabel ? "\n" . $azLabel : '');
+            $roomVal = ucfirst($stay->room_type ?: 'Standard') . "\n" . ($stay->no_of_rooms ?: 1) . ' Rm • ' . $paxCount . ' Pax';
+            $roomNoVal = $stay->room_number ?: '—';
+            $ciVal = $ci ? ($ci->format('d M Y') . "\n" . $ci->format('l')) : '—';
+            $coVal = $co ? ($co->format('d M Y') . "\n" . $co->format('l')) : '—';
+            $nightsVal = $nights . ' N';
+            $campVal = $booking?->camp ?: ($booking?->package?->camp_category ? 'Maktab ' . $booking->package->camp_category : '—');
+            $pkgVal = $booking?->package ? ($booking->package->package_title ?: ($booking->package->name ?: 'Package #' . $booking->package->id)) : '—';
+            $voucherNo = $booking ? ($booking->voucher_number ?? 'UB' . str_pad($booking->id ?? 0, 6, '0', STR_PAD_LEFT)) : '—';
+            $bookingRef = $booking?->booking_number ?? ($booking?->id ? '#' . $booking->id : '');
+            $voucherVal = $voucherNo . ($bookingRef ? "\n" . $bookingRef : '');
+            $clientVal = $booking?->client?->name ?? ($booking?->company?->company_name ?? '—');
+            $statusVal = $this->resolveStayStatusText($stay->check_in, $stay->check_out, 'Today');
 
-                $sheet->getStyle('A' . $rowNum . ':C' . $rowNum)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-                $sheet->getStyle('H' . $rowNum . ':K' . $rowNum)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-                $sheet->getStyle('M' . $rowNum . ':S' . $rowNum)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-                $sheet->getStyle('U' . $rowNum . ':W' . $rowNum)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+            if ($paxCount > 1) {
+                foreach ($stayMergedKeys as $mk) {
+                    if (isset($colPosByKey[$mk])) {
+                        $cl = $this->colLetter($colPosByKey[$mk] + 1);
+                        $mergeCells[] = $cl . $startRow . ':' . $cl . $endRow;
+                    }
+                }
+            }
 
+            foreach ($persons as $pIdx => $person) {
+                $gender = strtoupper($person->gender ?? '');
+                $imgPath = null;
+                if ($hasPhotoCol && !empty($person->photo)) {
+                    $imgPath = $this->getFastThumbnail($person->photo, $thumbDir, 80, 95);
+                    if ($imgPath && file_exists($imgPath)) {
+                        $this->embedXlsxPhoto($zip, $imgPath, $rowNum, $photoCol0, $drawingRelsArr, $drawingsXmlArr, $mediaCount);
+                    } else {
+                        $imgPath = null;
+                    }
+                }
+
+                $rowHt = $hasPhotoCol ? '52' : '30';
+                $rowsXml .= '<row r="' . $rowNum . '" ht="' . $rowHt . '" customHeight="1">';
+                $cIdx = 1;
+                foreach ($activeCols as $k => $cdef) {
+                    $cl = $this->colLetter($cIdx++);
+                    if ($k === 'picture') {
+                        $txt = $imgPath ? '' : '—';
+                        $rowsXml .= '<c r="' . $cl . $rowNum . '" t="inlineStr" s="7"><is><t>' . $txt . '</t></is></c>';
+                        continue;
+                    }
+
+                    if ($pIdx > 0 && in_array($k, $stayMergedKeys, true)) {
+                        $mStyle = in_array($k, ['hotel', 'package', 'client'], true) ? 8 : 7;
+                        $rowsXml .= '<c r="' . $cl . $rowNum . '" s="' . $mStyle . '"/>';
+                        continue;
+                    }
+
+                    $style = match ($k) {
+                        'sr', 'hajj-id', 'passport', 'voucher' => 9,
+                        'hb'       => !empty($person->hb_number) ? 13 : 7,
+                        'pilgrim', 'hotel' => 10,
+                        'given-name', 'surname', 'father-name', 'package', 'client' => 8,
+                        'gender'   => $gender === 'FEMALE' ? 12 : ($gender === 'MALE' ? 11 : 7),
+                        'location' => match ($loc) {
+                            'makkah'  => 15,
+                            'azizia'  => 16,
+                            'madinah' => 17,
+                            'mina'    => 18,
+                            default   => 9,
+                        },
+                        'room-no'  => (!empty($stay->room_number) && strtoupper($stay->room_number) !== 'PENDING') ? 14 : 9,
+                        'maktab'   => $campVal !== '—' ? 19 : 7,
+                        'checkin', 'checkout', 'nights', 'room', 'status' => 9,
+                        default    => 7,
+                    };
+
+                    $val = match ($k) {
+                        'sr'           => (string) $sr++,
+                        'hajj-id'      => !empty($person->hajj_id) ? strtoupper($person->hajj_id) : '—',
+                        'hb'           => !empty($person->hb_number) ? $person->hb_number : '—',
+                        'pilgrim'      => strtoupper($person->full_name ?: '—') . (!empty($person->is_family_head) ? ' [Head]' : ''),
+                        'given-name'   => strtoupper($person->given_name ?: '—'),
+                        'surname'      => strtoupper($person->surname ?: '—'),
+                        'father-name'  => strtoupper($person->father_name ?? ($person->husband_or_father_name ?? '—')),
+                        'gender'       => $gender ?: '—',
+                        'passport'     => strtoupper($person->passport_number ?: '—'),
+                        'passport-doi' => !empty($person->date_of_issue) ? date('d/m/Y', strtotime($person->date_of_issue)) : '—',
+                        'passport-exp' => !empty($person->passport_expiry_date) ? date('d/m/Y', strtotime($person->passport_expiry_date)) : '—',
+                        'hotel'        => $displayHotel,
+                        'location'     => $locVal,
+                        'room'         => $roomVal,
+                        'room-no'      => $roomNoVal,
+                        'checkin'      => $ciVal,
+                        'checkout'     => $coVal,
+                        'nights'       => $nightsVal,
+                        'maktab'       => $campVal,
+                        'package'      => $pkgVal,
+                        'voucher'      => $voucherVal,
+                        'client'       => $clientVal,
+                        'status'       => $statusVal,
+                        default        => '—',
+                    };
+
+                    $rowsXml .= '<c r="' . $cl . $rowNum . '" t="inlineStr" s="' . $style . '"><is><t>' . $xmlStr($val) . '</t></is></c>';
+                }
+                $rowsXml .= '</row>';
                 $rowNum++;
             }
         }
 
-        foreach (range('A', 'W') as $columnID) {
-            $sheet->getColumnDimension($columnID)->setAutoSize(true);
-        }
+        $this->writeXlsxPackage($zip, 'Hotel Person Occupancy', $rowsXml, $activeCols, $mergeCells, $drawingRelsArr, $drawingsXmlArr, 6);
+        $zip->close();
 
-        $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
-        return response()->streamDownload(function () use ($writer) {
-            $writer->save('php://output');
-        }, $fileName, [
+        return response()->download($tmpFile, $fileName, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
-        ]);
+        ])->deleteFileAfterSend(true);
     }
 
     public function getFilteredData(Request $request)
