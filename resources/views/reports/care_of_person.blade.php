@@ -157,8 +157,8 @@
         }
 
         .column-filter-menu {
-            min-width: 220px;
-            max-height: 420px;
+            min-width: 245px;
+            max-height: 440px;
             overflow-y: auto;
             padding: 8px 10px;
             border-radius: 8px;
@@ -458,6 +458,9 @@
                                                         class="btn btn-link btn-xs p-0 text-primary text-decoration-none me-2"
                                                         id="selectAllCols">All</button>
                                                     <button type="button"
+                                                        class="btn btn-link btn-xs p-0 text-danger text-decoration-none me-2"
+                                                        id="clearAllCols">None</button>
+                                                    <button type="button"
                                                         class="btn btn-link btn-xs p-0 text-muted text-decoration-none"
                                                         id="resetCols">Reset</button>
                                                 </div>
@@ -473,7 +476,15 @@
                                             <label class="column-filter-item"><input type="checkbox" class="col-toggle"
                                                     data-col="name" checked> <span>Pilgrim Name</span></label>
                                             <label class="column-filter-item"><input type="checkbox" class="col-toggle"
+                                                    data-col="given-name"> <span>Given Name</span></label>
+                                            <label class="column-filter-item"><input type="checkbox" class="col-toggle"
+                                                    data-col="surname"> <span>Surname</span></label>
+                                            <label class="column-filter-item"><input type="checkbox" class="col-toggle"
+                                                    data-col="father-name"> <span>Husband / Father Name</span></label>
+                                            <label class="column-filter-item"><input type="checkbox" class="col-toggle"
                                                     data-col="gender" checked> <span>Gender</span></label>
+                                            <label class="column-filter-item"><input type="checkbox" class="col-toggle"
+                                                    data-col="dob"> <span>Date of Birth / Age</span></label>
                                             <label class="column-filter-item"><input type="checkbox" class="col-toggle"
                                                     data-col="passport" checked> <span>Passport</span></label>
                                             <label class="column-filter-item"><input type="checkbox" class="col-toggle"
@@ -485,8 +496,18 @@
                                             <label class="column-filter-item"><input type="checkbox" class="col-toggle"
                                                     data-col="phone" checked> <span>Phone</span></label>
                                             <label class="column-filter-item"><input type="checkbox" class="col-toggle"
+                                                    data-col="emergency-phone"> <span>Emergency Phone</span></label>
+                                            <label class="column-filter-item"><input type="checkbox" class="col-toggle"
+                                                    data-col="ticket-status"> <span>Ticket Status</span></label>
+                                            <label class="column-filter-item"><input type="checkbox" class="col-toggle"
                                                     data-col="booking-ref" checked> <span>Booking Ref /
                                                     Client</span></label>
+                                            <label class="column-filter-item"><input type="checkbox" class="col-toggle"
+                                                    data-col="voucher"> <span>Voucher / Booking #</span></label>
+                                            <label class="column-filter-item"><input type="checkbox" class="col-toggle"
+                                                    data-col="client"> <span>Client / Group</span></label>
+                                            <label class="column-filter-item"><input type="checkbox" class="col-toggle"
+                                                    data-col="care-of"> <span>Care Of</span></label>
                                             <label class="column-filter-item"><input type="checkbox" class="col-toggle"
                                                     data-col="package" checked> <span>Package</span></label>
                                             <label class="column-filter-item"><input type="checkbox" class="col-toggle"
@@ -494,7 +515,17 @@
                                             <label class="column-filter-item"><input type="checkbox" class="col-toggle"
                                                     data-col="hotel" checked> <span>Hotel</span></label>
                                             <label class="column-filter-item"><input type="checkbox" class="col-toggle"
+                                                    data-col="location"> <span>Hotel Location</span></label>
+                                            <label class="column-filter-item"><input type="checkbox" class="col-toggle"
                                                     data-col="camp" checked> <span>Maktab / Camp</span></label>
+                                            <label class="column-filter-item"><input type="checkbox" class="col-toggle"
+                                                    data-col="dep-flight"> <span>Departure Flight</span></label>
+                                            <label class="column-filter-item"><input type="checkbox" class="col-toggle"
+                                                    data-col="ret-flight"> <span>Return Flight</span></label>
+                                            <label class="column-filter-item"><input type="checkbox" class="col-toggle"
+                                                    data-col="status"> <span>Booking Status</span></label>
+                                            <label class="column-filter-item"><input type="checkbox" class="col-toggle"
+                                                    data-col="action"> <span>Action</span></label>
                                         </div>
                                     </div>
                                 </div>
@@ -564,18 +595,32 @@
                                             <th class="col-hajj-id" style="width: 80px;">HAJJ ID</th>
                                             <th class="col-hb" style="width: 75px;">HB #</th>
                                             <th class="col-name" style="min-width: 170px;">PILGRIM NAME</th>
+                                            <th class="col-given-name col-hidden" style="min-width: 130px;">GIVEN NAME</th>
+                                            <th class="col-surname col-hidden" style="min-width: 130px;">SURNAME</th>
+                                            <th class="col-father-name col-hidden" style="min-width: 150px;">HUSBAND / FATHER NAME</th>
                                             <th class="col-gender" style="width: 70px;">GENDER</th>
+                                            <th class="col-dob col-hidden" style="width: 105px;">DOB / AGE</th>
                                             <th class="col-passport" style="width: 100px;">PASSPORT NO</th>
                                             <th class="col-doi" style="width: 85px;">DOI</th>
                                             <th class="col-expiry" style="width: 85px;">EXPIRY</th>
                                             <th class="col-cnic" style="width: 120px;">CNIC</th>
                                             <th class="col-phone" style="width: 105px;">PHONE</th>
+                                            <th class="col-emergency-phone col-hidden" style="width: 115px;">EMERGENCY PHONE</th>
+                                            <th class="col-ticket-status col-hidden" style="width: 110px;">TICKET STATUS</th>
                                             <th class="col-booking-ref" style="min-width: 150px;">BOOKING REF / CLIENT
                                             </th>
+                                            <th class="col-voucher col-hidden" style="width: 105px;">VOUCHER #</th>
+                                            <th class="col-client col-hidden" style="min-width: 140px;">CLIENT / GROUP</th>
+                                            <th class="col-care-of col-hidden" style="min-width: 120px;">CARE OF</th>
                                             <th class="col-package" style="min-width: 120px;">PACKAGE</th>
                                             <th class="col-room" style="min-width: 120px;">ROOM ALLOTMENT</th>
                                             <th class="col-hotel" style="min-width: 120px;">HOTEL</th>
+                                            <th class="col-location col-hidden" style="width: 95px;">LOCATION</th>
                                             <th class="col-camp" style="min-width: 110px;">CAMP</th>
+                                            <th class="col-dep-flight col-hidden" style="min-width: 150px;">DEP FLIGHT</th>
+                                            <th class="col-ret-flight col-hidden" style="min-width: 150px;">RET FLIGHT</th>
+                                            <th class="col-status col-hidden" style="width: 95px;">STATUS</th>
+                                            <th class="col-action col-hidden no-print" style="width: 115px;">ACTION</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -607,7 +652,17 @@
                                                             ($booking->package_name ??
                                                                 ucfirst($booking->package_type ?? 'N/A')))
                                                     : '—';
-                                                $campName = $booking ? ($booking->camp ?: '—') : '—';
+                                                $campName = $booking
+                                                    ? ($booking->camp ?: ($booking->package?->camp_category ? 'Maktab ' . $booking->package->camp_category : '—'))
+                                                    : '—';
+
+                                                $age = null;
+                                                if (!empty($person->dob)) {
+                                                    try {
+                                                        $age = \Carbon\Carbon::parse($person->dob)->age;
+                                                    } catch (\Exception $e) {}
+                                                }
+                                                $isWithoutTicket = (($person->ticket_status ?? 'on_ticket') === 'without_ticket');
                                             @endphp
                                             <tr>
                                                 <td class="col-sr text-center fw-bold">{{ $loop->iteration }}</td>
@@ -651,7 +706,7 @@
 
                                                 <td class="col-name">
                                                     <strong
-                                                        class="text-dark d-block">{{ $person->full_name ?: $person->given_name . ' ' . $person->surname }}</strong>
+                                                        class="text-dark d-block">{{ $person->full_name ?: trim(($person->given_name ?? '') . ' ' . ($person->surname ?? '')) }}</strong>
                                                     @if ($person->father_name)
                                                         @php
                                                             $pGenderLower = strtolower($person->gender ?? '');
@@ -663,10 +718,33 @@
                                                     @endif
                                                 </td>
 
+                                                <td class="col-given-name col-hidden">
+                                                    <span class="text-dark fw-semibold text-uppercase">{{ $person->given_name ?: '—' }}</span>
+                                                </td>
+
+                                                <td class="col-surname col-hidden">
+                                                    <span class="text-dark fw-semibold text-uppercase">{{ $person->surname ?: '—' }}</span>
+                                                </td>
+
+                                                <td class="col-father-name col-hidden">
+                                                    <span class="text-dark">{{ $person->father_name ?: '—' }}</span>
+                                                </td>
+
                                                 <td class="col-gender text-center">
                                                     <span class="{{ $genderClass }}">
                                                         {{ strtoupper($person->gender ?? '—') }}
                                                     </span>
+                                                </td>
+
+                                                <td class="col-dob col-hidden text-center">
+                                                    @if (!empty($person->dob))
+                                                        <div>{{ \Carbon\Carbon::parse($person->dob)->format('d M Y') }}</div>
+                                                        @if ($age !== null)
+                                                            <small class="text-muted">({{ $age }} yrs)</small>
+                                                        @endif
+                                                    @else
+                                                        <span class="text-muted">—</span>
+                                                    @endif
                                                 </td>
 
                                                 <td class="col-passport text-center">
@@ -693,6 +771,18 @@
                                                     {{ $person->phone ?: $booking->phone ?? '—' }}
                                                 </td>
 
+                                                <td class="col-emergency-phone col-hidden text-center">
+                                                    {{ $booking?->emergency_phone ?: '—' }}
+                                                </td>
+
+                                                <td class="col-ticket-status col-hidden text-center">
+                                                    @if ($isWithoutTicket)
+                                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Without Ticket</span>
+                                                    @else
+                                                        <span class="badge bg-success-subtle text-success border border-success-subtle">On Ticket</span>
+                                                    @endif
+                                                </td>
+
                                                 <td class="col-booking-ref">
                                                     @if ($booking)
                                                         <div class="d-flex align-items-center gap-1 flex-wrap">
@@ -704,6 +794,24 @@
                                                     @else
                                                         <span class="text-muted">—</span>
                                                     @endif
+                                                </td>
+
+                                                <td class="col-voucher col-hidden text-center">
+                                                    @if ($booking)
+                                                        <a href="{{ route('booking.voucher', $booking->id) }}" target="_blank" class="fw-bold text-primary text-decoration-none">
+                                                            {{ $voucherNo }}
+                                                        </a>
+                                                    @else
+                                                        <span class="text-muted">—</span>
+                                                    @endif
+                                                </td>
+
+                                                <td class="col-client col-hidden">
+                                                    <span class="fw-semibold text-dark">{{ $clientName }}</span>
+                                                </td>
+
+                                                <td class="col-care-of col-hidden">
+                                                    <span class="text-dark fw-semibold">{{ $booking?->care_of ?: '—' }}</span>
                                                 </td>
 
                                                 <td class="col-package text-center">
@@ -727,13 +835,85 @@
                                                     {{ $person->hotel_name ?: '—' }}
                                                 </td>
 
+                                                <td class="col-location col-hidden text-center">
+                                                    {{ !empty($person->location) ? strtoupper($person->location) : '—' }}
+                                                </td>
+
                                                 <td class="col-camp text-center">
                                                     {{ $campName }}
+                                                </td>
+
+                                                <td class="col-dep-flight col-hidden">
+                                                    @if ($booking && ($booking->departure_flight || $booking->departure_date || $booking->departure_pnr))
+                                                        <div class="small">
+                                                            @if ($booking->departure_flight)
+                                                                <strong class="text-dark">{{ $booking->departure_flight }}</strong>
+                                                            @endif
+                                                            @if ($booking->departure_airline)
+                                                                <span class="text-muted">({{ $booking->departure_airline }})</span>
+                                                            @endif
+                                                            @if ($booking->departure_date)
+                                                                <div class="text-muted">{{ \Carbon\Carbon::parse($booking->departure_date)->format('d M Y') }}</div>
+                                                            @endif
+                                                            @if ($booking->departure_pnr)
+                                                                <div class="text-primary fw-semibold">PNR: {{ $booking->departure_pnr }}</div>
+                                                            @endif
+                                                        </div>
+                                                    @else
+                                                        <span class="text-muted">—</span>
+                                                    @endif
+                                                </td>
+
+                                                <td class="col-ret-flight col-hidden">
+                                                    @if ($booking && ($booking->arrival_flight || $booking->arrival_date || $booking->arrival_pnr))
+                                                        <div class="small">
+                                                            @if ($booking->arrival_flight)
+                                                                <strong class="text-dark">{{ $booking->arrival_flight }}</strong>
+                                                            @endif
+                                                            @if ($booking->arrival_airline)
+                                                                <span class="text-muted">({{ $booking->arrival_airline }})</span>
+                                                            @endif
+                                                            @if ($booking->arrival_date)
+                                                                <div class="text-muted">{{ \Carbon\Carbon::parse($booking->arrival_date)->format('d M Y') }}</div>
+                                                            @endif
+                                                            @if ($booking->arrival_pnr)
+                                                                <div class="text-primary fw-semibold">PNR: {{ $booking->arrival_pnr }}</div>
+                                                            @endif
+                                                        </div>
+                                                    @else
+                                                        <span class="text-muted">—</span>
+                                                    @endif
+                                                </td>
+
+                                                <td class="col-status col-hidden text-center">
+                                                    @if ($booking && $booking->status)
+                                                        <span class="badge bg-light text-dark border text-uppercase">{{ $booking->status }}</span>
+                                                    @else
+                                                        <span class="text-muted">—</span>
+                                                    @endif
+                                                </td>
+
+                                                <td class="col-action col-hidden text-center no-print">
+                                                    @if ($booking)
+                                                        <div class="btn-group btn-group-sm">
+                                                            <a href="{{ route('booking.show', $booking->id) }}" class="btn btn-light border text-primary" title="View Booking">
+                                                                <i class="mdi mdi-eye"></i>
+                                                            </a>
+                                                            <a href="{{ route('booking.voucher', $booking->id) }}" target="_blank" class="btn btn-light border text-success" title="Voucher">
+                                                                <i class="mdi mdi-ticket-percent-outline"></i>
+                                                            </a>
+                                                            <a href="{{ route('pilgrim.badge', $person->id) }}" target="_blank" class="btn btn-light border text-dark" title="ID Card">
+                                                                <i class="mdi mdi-badge-account-outline"></i>
+                                                            </a>
+                                                        </div>
+                                                    @else
+                                                        <span class="text-muted">—</span>
+                                                    @endif
                                                 </td>
                                             </tr>
                                         @empty
                                             <tr>
-                                                <td colspan="16" class="text-center py-4 text-muted">
+                                                <td colspan="30" class="text-center py-4 text-muted">
                                                     No pilgrims found for this Care of person.
                                                 </td>
                                             </tr>
@@ -767,6 +947,7 @@
             }
 
             const STORAGE_KEY = 'care_of_report_visible_columns';
+            const DEFAULT_COLS = ['sr', 'picture', 'hajj-id', 'hb', 'name', 'gender', 'passport', 'doi', 'expiry', 'cnic', 'phone', 'booking-ref', 'package', 'room', 'hotel', 'camp'];
             const toggles = document.querySelectorAll('.col-toggle');
 
             function getActiveColumns() {
@@ -844,14 +1025,24 @@
                 savePreferences();
             });
 
+            document.getElementById('clearAllCols')?.addEventListener('click', function(e) {
+                e.preventDefault();
+                toggles.forEach(t => {
+                    t.checked = false;
+                    applyColumnVisibility(t.dataset.col, false);
+                });
+                savePreferences();
+            });
+
             document.getElementById('resetCols')?.addEventListener('click', function(e) {
                 e.preventDefault();
                 localStorage.removeItem(STORAGE_KEY);
                 toggles.forEach(t => {
-                    t.checked = true;
-                    applyColumnVisibility(t.dataset.col, true);
+                    const isDefault = DEFAULT_COLS.includes(t.dataset.col);
+                    t.checked = isDefault;
+                    applyColumnVisibility(t.dataset.col, isDefault);
                 });
-                savePreferences();
+                updateExportLinks(DEFAULT_COLS);
             });
 
             // ==========================================

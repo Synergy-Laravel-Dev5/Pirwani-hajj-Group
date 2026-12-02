@@ -51,18 +51,21 @@ class CareOfPersonReportController extends Controller
         // Query bookings that have a care_of value, active (not deleted, not cancelled/rejected)
         $bookingsQuery = Booking::select([
             'id', 'voucher_number', 'care_of', 'total_amount', 'total_received',
-            'balance', 'camp', 'phone', 'booking_for', 'client_id', 'company_id',
-            'package_id', 'package_name', 'package_type', 'status', 'deleted_at'
+            'balance', 'camp', 'phone', 'emergency_phone', 'booking_for', 'client_id', 'company_id',
+            'package_id', 'package_name', 'package_type', 'status',
+            'departure_date', 'departure_flight', 'departure_airline', 'departure_pnr',
+            'arrival_date', 'arrival_flight', 'arrival_airline', 'arrival_pnr',
+            'deleted_at'
         ])->with([
             'client:id,name,phone',
             'company:id,company_name',
-            'package:id,package_title,name',
+            'package:id,package_title,name,camp_category',
             'persons' => function ($q) {
                 $q->select([
                     'id', 'booking_id', 'full_name', 'given_name', 'surname', 'father_name',
-                    'gender', 'passport_number', 'date_of_issue', 'passport_issue_date',
+                    'gender', 'dob', 'passport_number', 'date_of_issue', 'passport_issue_date',
                     'passport_expiry_date', 'cnic', 'phone', 'hajj_id', 'hb_number',
-                    'room_number', 'room_type', 'hotel_name', 'photo'
+                    'ticket_status', 'room_number', 'room_type', 'hotel_name', 'location', 'photo'
                 ])->orderBy('id', 'asc');
             }
         ])
@@ -445,6 +448,68 @@ class CareOfPersonReportController extends Controller
         return $letters;
     }
 
+    /**
+     * Format normalized display values for a pilgrim row in Care Of exports
+     */
+    private function formatPersonExportValues($person, $booking, bool $includeFatherInName = true): array
+    {
+        $gender = strtoupper($person->gender ?? 'MALE');
+        $isFemale = ($gender === 'FEMALE');
+        $hb = BookingPerson::formatHbNumber($person->hb_number);
+        $doi = $person->date_of_issue ?: ($person->passport_issue_date ?: '—');
+        $dob = !empty($person->dob) ? date('d M Y', strtotime($person->dob)) : '—';
+        $roomInfo = ($person->room_number ? 'Room ' . $person->room_number : '') . ($person->room_type ? ' (' . $person->room_type . ')' : '');
+        $voucherNo = $booking ? ($booking->voucher_number ?: ('UB' . str_pad($booking->id, 6, '0', STR_PAD_LEFT))) : '—';
+        $clientName = $booking ? ($booking->booking_for === 'company' ? ($booking->company->company_name ?? 'N/A') : ($booking->client->name ?? 'N/A')) : '—';
+        $pkg = $booking ? ($booking->package->package_title ?? $booking->package->name ?? $booking->package_name ?? ucfirst($booking->package_type ?? 'N/A')) : '—';
+        $campName = $booking ? ($booking->camp ?: ($booking->package?->camp_category ? 'Maktab ' . $booking->package->camp_category : '—')) : '—';
+        $ticketStatus = (($person->ticket_status ?? 'on_ticket') === 'without_ticket') ? 'Without Ticket' : 'On Ticket';
+
+        $depParts = array_filter([
+            $booking?->departure_flight,
+            !empty($booking?->departure_date) ? date('d M Y', strtotime($booking->departure_date)) : null,
+            $booking?->departure_airline,
+            !empty($booking?->departure_pnr) ? 'PNR: ' . $booking->departure_pnr : null,
+        ]);
+        $retParts = array_filter([
+            $booking?->arrival_flight,
+            !empty($booking?->arrival_date) ? date('d M Y', strtotime($booking->arrival_date)) : null,
+            $booking?->arrival_airline,
+            !empty($booking?->arrival_pnr) ? 'PNR: ' . $booking->arrival_pnr : null,
+        ]);
+
+        $fullName = $person->full_name ?: trim(($person->given_name ?? '') . ' ' . ($person->surname ?? ''));
+        $fatherSubtitle = ($includeFatherInName && !empty($person->father_name))
+            ? (($isFemale ? 'D/O, W/O' : 'S/O') . ': ' . $person->father_name)
+            : '';
+
+        return [
+            'gender'          => $gender,
+            'isFemale'        => $isFemale,
+            'hb'              => $hb ?: '—',
+            'doi'             => $doi,
+            'dob'             => $dob,
+            'roomInfo'        => $roomInfo ?: '—',
+            'voucherNo'       => $voucherNo,
+            'clientName'      => $clientName,
+            'pkg'             => $pkg,
+            'campName'        => $campName,
+            'ticketStatus'    => $ticketStatus,
+            'depFlight'       => !empty($depParts) ? implode(' | ', $depParts) : '—',
+            'retFlight'       => !empty($retParts) ? implode(' | ', $retParts) : '—',
+            'fullName'        => $fullName ?: '—',
+            'fatherSubtitle'  => $fatherSubtitle,
+            'givenName'       => $person->given_name ?: '—',
+            'surname'         => $person->surname ?: '—',
+            'fatherName'      => $person->father_name ?: '—',
+            'phone'           => $person->phone ?: ($booking->phone ?? '—'),
+            'emergencyPhone'  => $booking?->emergency_phone ?: '—',
+            'careOf'          => $booking?->care_of ?: '—',
+            'location'        => !empty($person->location) ? strtoupper($person->location) : '—',
+            'status'          => !empty($booking?->status) ? ucfirst($booking->status) : '—',
+        ];
+    }
+
 
     /**
      * Export Care of Persons Report as Excel (Native .xlsx with embedded drawings + resilient styled MHTML fallback)
@@ -469,31 +534,45 @@ class CareOfPersonReportController extends Controller
             }
         }
 
-        $showCol = function ($key) use ($visibleCols) {
+        $defaultCols = ['sr', 'picture', 'hajj-id', 'hb', 'name', 'gender', 'passport', 'doi', 'expiry', 'cnic', 'phone', 'booking-ref', 'package', 'room', 'hotel', 'camp'];
+        $showCol = function ($key) use ($visibleCols, $defaultCols) {
             if ($visibleCols === null) {
-                return in_array($key, ['sr', 'picture', 'hajj-id', 'hb', 'name', 'gender', 'passport', 'cnic', 'phone', 'booking-ref', 'package', 'room', 'hotel', 'camp']);
+                return in_array($key, $defaultCols, true);
             }
-            return in_array($key, $visibleCols);
+            return in_array($key, $visibleCols, true);
         };
 
         // All column definitions matching Web and PDF report with Excel widths
         $allCols = [
-            'sr'          => ['label' => '#',                     'width' => 6,   'html_width' => '40px',  'align' => 'center'],
-            'picture'     => ['label' => 'PHOTO',                 'width' => 10,  'html_width' => '65px',  'align' => 'center'],
-            'hajj-id'     => ['label' => 'HAJJ ID',               'width' => 14,  'html_width' => '90px',  'align' => 'center'],
-            'hb'          => ['label' => 'HB NUMBER',             'width' => 13,  'html_width' => '85px',  'align' => 'center'],
-            'name'        => ['label' => 'PILGRIM FULL NAME',     'width' => 32,  'html_width' => '220px', 'align' => 'left'],
-            'gender'      => ['label' => 'GENDER',                'width' => 11,  'html_width' => '75px',  'align' => 'center'],
-            'passport'    => ['label' => 'PASSPORT NO',           'width' => 16,  'html_width' => '110px', 'align' => 'center'],
-            'doi'         => ['label' => 'DOI',                   'width' => 13,  'html_width' => '90px',  'align' => 'center'],
-            'expiry'      => ['label' => 'EXPIRY',                'width' => 13,  'html_width' => '90px',  'align' => 'center'],
-            'cnic'        => ['label' => 'CNIC',                  'width' => 18,  'html_width' => '120px', 'align' => 'center'],
-            'phone'       => ['label' => 'PHONE',                 'width' => 16,  'html_width' => '110px', 'align' => 'center'],
-            'booking-ref' => ['label' => 'BOOKING REF / CLIENT',  'width' => 26,  'html_width' => '180px', 'align' => 'left'],
-            'package'     => ['label' => 'PACKAGE',               'width' => 22,  'html_width' => '150px', 'align' => 'left'],
-            'room'        => ['label' => 'ROOM ALLOCATION',       'width' => 16,  'html_width' => '110px', 'align' => 'center'],
-            'hotel'       => ['label' => 'HOTEL',                 'width' => 22,  'html_width' => '150px', 'align' => 'left'],
-            'camp'        => ['label' => 'MAKTAB / CAMP',         'width' => 16,  'html_width' => '110px', 'align' => 'left'],
+            'sr'              => ['label' => '#',                     'width' => 6,   'html_width' => '40px',  'align' => 'center'],
+            'picture'         => ['label' => 'PHOTO',                 'width' => 10,  'html_width' => '65px',  'align' => 'center'],
+            'hajj-id'         => ['label' => 'HAJJ ID',               'width' => 14,  'html_width' => '90px',  'align' => 'center'],
+            'hb'              => ['label' => 'HB NUMBER',             'width' => 13,  'html_width' => '85px',  'align' => 'center'],
+            'name'            => ['label' => 'PILGRIM FULL NAME',     'width' => 32,  'html_width' => '220px', 'align' => 'left'],
+            'given-name'      => ['label' => 'GIVEN NAME',            'width' => 18,  'html_width' => '130px', 'align' => 'left'],
+            'surname'         => ['label' => 'SURNAME',               'width' => 18,  'html_width' => '130px', 'align' => 'left'],
+            'father-name'     => ['label' => 'HUSBAND / FATHER NAME', 'width' => 24,  'html_width' => '160px', 'align' => 'left'],
+            'gender'          => ['label' => 'GENDER',                'width' => 11,  'html_width' => '75px',  'align' => 'center'],
+            'dob'             => ['label' => 'DOB / AGE',             'width' => 15,  'html_width' => '100px', 'align' => 'center'],
+            'passport'        => ['label' => 'PASSPORT NO',           'width' => 16,  'html_width' => '110px', 'align' => 'center'],
+            'doi'             => ['label' => 'DOI',                   'width' => 13,  'html_width' => '90px',  'align' => 'center'],
+            'expiry'          => ['label' => 'EXPIRY',                'width' => 13,  'html_width' => '90px',  'align' => 'center'],
+            'cnic'            => ['label' => 'CNIC',                  'width' => 18,  'html_width' => '120px', 'align' => 'center'],
+            'phone'           => ['label' => 'PHONE',                 'width' => 16,  'html_width' => '110px', 'align' => 'center'],
+            'emergency-phone' => ['label' => 'EMERGENCY PHONE',       'width' => 16,  'html_width' => '115px', 'align' => 'center'],
+            'ticket-status'   => ['label' => 'TICKET STATUS',         'width' => 15,  'html_width' => '110px', 'align' => 'center'],
+            'booking-ref'     => ['label' => 'BOOKING REF / CLIENT',  'width' => 26,  'html_width' => '180px', 'align' => 'left'],
+            'voucher'         => ['label' => 'VOUCHER #',             'width' => 15,  'html_width' => '105px', 'align' => 'center'],
+            'client'          => ['label' => 'CLIENT / GROUP',        'width' => 24,  'html_width' => '160px', 'align' => 'left'],
+            'care-of'         => ['label' => 'CARE OF',               'width' => 20,  'html_width' => '140px', 'align' => 'left'],
+            'package'         => ['label' => 'PACKAGE',               'width' => 22,  'html_width' => '150px', 'align' => 'left'],
+            'room'            => ['label' => 'ROOM ALLOCATION',       'width' => 16,  'html_width' => '110px', 'align' => 'center'],
+            'hotel'           => ['label' => 'HOTEL',                 'width' => 22,  'html_width' => '150px', 'align' => 'left'],
+            'location'        => ['label' => 'LOCATION',              'width' => 14,  'html_width' => '95px',  'align' => 'center'],
+            'camp'            => ['label' => 'MAKTAB / CAMP',         'width' => 16,  'html_width' => '110px', 'align' => 'left'],
+            'dep-flight'      => ['label' => 'DEPARTURE FLIGHT',      'width' => 24,  'html_width' => '165px', 'align' => 'left'],
+            'ret-flight'      => ['label' => 'RETURN FLIGHT',         'width' => 24,  'html_width' => '165px', 'align' => 'left'],
+            'status'          => ['label' => 'BOOKING STATUS',        'width' => 14,  'html_width' => '95px',  'align' => 'center'],
         ];
 
         $activeCols = [];
@@ -503,7 +582,9 @@ class CareOfPersonReportController extends Controller
             }
         }
         if (empty($activeCols)) {
-            $activeCols = $allCols;
+            foreach ($defaultCols as $dk) {
+                $activeCols[$dk] = $allCols[$dk];
+            }
         }
 
         $careOfSuffix = $this->buildCareOfFilenameSuffix($data['selectedCareOfList'] ?? []);
@@ -685,26 +766,34 @@ class CareOfPersonReportController extends Controller
                         ['label' => 'Total Balance',   'val' => 'PKR ' . number_format($data['totalBalance'])],
                     ];
                     $kpiCount = count($kpis);
-                    $step = $colCount / $kpiCount;
                     $row4Cells = '';
                     $row5Cells = '';
-                    for ($k = 0; $k < $kpiCount; $k++) {
-                        $sIdx = (int)floor($k * $step) + 1;
-                        $eIdx = (int)floor(($k + 1) * $step);
-                        if ($k === $kpiCount - 1) {
-                            $eIdx = $colCount;
+                    if ($colCount >= $kpiCount) {
+                        $step = $colCount / $kpiCount;
+                        for ($k = 0; $k < $kpiCount; $k++) {
+                            $sIdx = (int)floor($k * $step) + 1;
+                            $eIdx = ($k === $kpiCount - 1) ? $colCount : (int)floor(($k + 1) * $step);
+                            if ($eIdx < $sIdx) {
+                                $eIdx = $sIdx;
+                            }
+                            $sLetter = $this->colLetter($sIdx);
+                            $eLetter = $this->colLetter($eIdx);
+                            if ($sLetter !== $eLetter) {
+                                $mergeCells[] = "{$sLetter}4:{$eLetter}4";
+                                $mergeCells[] = "{$sLetter}5:{$eLetter}5";
+                            }
+                            $row4Cells .= '<c r="' . $sLetter . '4" s="3" t="inlineStr"><is><t>' . $xmlEscape($kpis[$k]['label']) . '</t></is></c>';
+                            $row5Cells .= '<c r="' . $sLetter . '5" s="4" t="inlineStr"><is><t>' . $xmlEscape($kpis[$k]['val']) . '</t></is></c>';
                         }
-                        $sLetter = $this->colLetter($sIdx);
-                        $eLetter = $this->colLetter($eIdx);
-                        if ($sLetter !== $eLetter) {
-                            $mergeCells[] = "{$sLetter}4:{$eLetter}4";
-                            $mergeCells[] = "{$sLetter}5:{$eLetter}5";
+                    } else {
+                        for ($k = 0; $k < $colCount; $k++) {
+                            $cLetter = $this->colLetter($k + 1);
+                            $row4Cells .= '<c r="' . $cLetter . '4" s="3" t="inlineStr"><is><t>' . $xmlEscape($kpis[$k]['label']) . '</t></is></c>';
+                            $row5Cells .= '<c r="' . $cLetter . '5" s="4" t="inlineStr"><is><t>' . $xmlEscape($kpis[$k]['val']) . '</t></is></c>';
                         }
-                        $row4Cells .= '<c r="' . $sLetter . '4" s="3" t="inlineStr"><is><t>' . $xmlEscape($kpis[$k]['label']) . '</t></is></c>';
-                        $row5Cells .= '<c r="' . $sLetter . '5" s="4" t="inlineStr"><is><t>' . $xmlEscape($kpis[$k]['val']) . '</t></is></c>';
                     }
-                    $rowsXml .= '<row r="' . $row4Cells ? 4 : 4 . '" ht="18" customHeight="1">' . $row4Cells . '</row>';
-                    $rowsXml .= '<row r="' . $row5Cells ? 5 : 5 . '" ht="22" customHeight="1">' . $row5Cells . '</row>';
+                    $rowsXml .= '<row r="4" ht="18" customHeight="1">' . $row4Cells . '</row>';
+                    $rowsXml .= '<row r="5" ht="22" customHeight="1">' . $row5Cells . '</row>';
 
                     // Row 6: Spacer
                     $rowsXml .= '<row r="6" ht="10" customHeight="1"/>';
@@ -752,17 +841,11 @@ class CareOfPersonReportController extends Controller
                             $curRow++;
                         } else {
                             $pIndex = 1;
+                            $includeFatherInName = !isset($activeCols['father-name']);
                             foreach ($allGroupPersons as $person) {
                                 $booking = $person->parent_booking;
-                                $gender = strtoupper($person->gender ?? 'MALE');
-                                $isFemale = ($gender === 'FEMALE');
-                                $hb = BookingPerson::formatHbNumber($person->hb_number);
-                                $doi = $person->date_of_issue ?: ($person->passport_issue_date ?: '—');
-                                $roomInfo = ($person->room_number ? 'Room ' . $person->room_number : '') . ($person->room_type ? ' (' . $person->room_type . ')' : '');
-                                $voucherNo = $booking ? ($booking->voucher_number ?: ('UB' . str_pad($booking->id, 6, '0', STR_PAD_LEFT))) : '—';
-                                $clientName = $booking ? ($booking->booking_for === 'company' ? ($booking->company->company_name ?? 'N/A') : ($booking->client->name ?? 'N/A')) : '—';
-                                $pkg = $booking ? ($booking->package->package_title ?? $booking->package->name ?? $booking->package_name ?? ucfirst($booking->package_type ?? 'N/A')) : '—';
-                                $campName = $booking ? ($booking->camp ?: '—') : '—';
+                                $vals = $this->formatPersonExportValues($person, $booking, $includeFatherInName);
+                                $isFemale = $vals['isFemale'];
 
                                 $isZebra = ($pIndex % 2 === 0);
                                 $zOffset = $isZebra ? 6 : 0;
@@ -811,63 +894,41 @@ class CareOfPersonReportController extends Controller
                                 $pRowCells = '';
                                 foreach ($colKeys as $ci => $ck) {
                                     $cLetter = $this->colLetter($ci + 1);
+                                    $cellText = null;
+                                    $cellStyle = 8 + $zOffset;
                                     switch ($ck) {
-                                        case 'sr':
-                                            $pRowCells .= '<c r="' . $cLetter . $curRow . '" s="' . (8 + $zOffset) . '" t="inlineStr"><is><t>' . $pIndex . '</t></is></c>';
-                                            break;
-                                        case 'picture':
-                                            $pRowCells .= '<c r="' . $cLetter . $curRow . '" s="' . (8 + $zOffset) . '"/>';
-                                            break;
-                                        case 'hajj-id':
-                                            $pRowCells .= '<c r="' . $cLetter . $curRow . '" s="' . (10 + $zOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($person->hajj_id ?? '—') . '</t></is></c>';
-                                            break;
-                                        case 'hb':
-                                            $pRowCells .= '<c r="' . $cLetter . $curRow . '" s="' . (10 + $zOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($hb ?: '—') . '</t></is></c>';
-                                            break;
-                                        case 'name':
-                                            $pName = $person->full_name ?: ($person->given_name . ' ' . $person->surname);
-                                            if (!empty($person->father_name)) {
-                                                $rel = $isFemale ? 'D/O, W/O' : 'S/O';
-                                                $pName .= "\n" . $rel . ': ' . $person->father_name;
-                                            }
-                                            $pRowCells .= '<c r="' . $cLetter . $curRow . '" s="' . (11 + $zOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($pName) . '</t></is></c>';
-                                            break;
-                                        case 'gender':
-                                            $gStyle = $isFemale ? (13 + $zOffset) : (12 + $zOffset);
-                                            $pRowCells .= '<c r="' . $cLetter . $curRow . '" s="' . $gStyle . '" t="inlineStr"><is><t>' . $xmlEscape($gender) . '</t></is></c>';
-                                            break;
-                                        case 'passport':
-                                            $pRowCells .= '<c r="' . $cLetter . $curRow . '" s="' . (10 + $zOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($person->passport_number ?? '—') . '</t></is></c>';
-                                            break;
-                                        case 'doi':
-                                            $pRowCells .= '<c r="' . $cLetter . $curRow . '" s="' . (8 + $zOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($doi) . '</t></is></c>';
-                                            break;
-                                        case 'expiry':
-                                            $pRowCells .= '<c r="' . $cLetter . $curRow . '" s="' . (8 + $zOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($person->passport_expiry_date ?? '—') . '</t></is></c>';
-                                            break;
-                                        case 'cnic':
-                                            $pRowCells .= '<c r="' . $cLetter . $curRow . '" s="' . (8 + $zOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($person->cnic ?? '—') . '</t></is></c>';
-                                            break;
-                                        case 'phone':
-                                            $pPhone = $person->phone ?: ($booking->phone ?? '—');
-                                            $pRowCells .= '<c r="' . $cLetter . $curRow . '" s="' . (8 + $zOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($pPhone) . '</t></is></c>';
-                                            break;
-                                        case 'booking-ref':
-                                            $bText = $voucherNo . "\n" . $clientName;
-                                            $pRowCells .= '<c r="' . $cLetter . $curRow . '" s="' . (9 + $zOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($bText) . '</t></is></c>';
-                                            break;
-                                        case 'package':
-                                            $pRowCells .= '<c r="' . $cLetter . $curRow . '" s="' . (9 + $zOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($pkg) . '</t></is></c>';
-                                            break;
-                                        case 'room':
-                                            $pRowCells .= '<c r="' . $cLetter . $curRow . '" s="' . (8 + $zOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($roomInfo ?: '—') . '</t></is></c>';
-                                            break;
-                                        case 'hotel':
-                                            $pRowCells .= '<c r="' . $cLetter . $curRow . '" s="' . (9 + $zOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($person->hotel_name ?? '—') . '</t></is></c>';
-                                            break;
-                                        case 'camp':
-                                            $pRowCells .= '<c r="' . $cLetter . $curRow . '" s="' . (9 + $zOffset) . '" t="inlineStr"><is><t>' . $xmlEscape($campName) . '</t></is></c>';
-                                            break;
+                                        case 'sr':              $cellText = (string)$pIndex; break;
+                                        case 'picture':         $pRowCells .= '<c r="' . $cLetter . $curRow . '" s="' . (8 + $zOffset) . '"/>'; break;
+                                        case 'hajj-id':         $cellText = $person->hajj_id ?? '—'; $cellStyle = 10 + $zOffset; break;
+                                        case 'hb':              $cellText = $vals['hb']; $cellStyle = 10 + $zOffset; break;
+                                        case 'name':            $cellText = $vals['fullName'] . ($vals['fatherSubtitle'] !== '' ? "\n" . $vals['fatherSubtitle'] : ''); $cellStyle = 11 + $zOffset; break;
+                                        case 'given-name':      $cellText = $vals['givenName']; $cellStyle = 9 + $zOffset; break;
+                                        case 'surname':         $cellText = $vals['surname']; $cellStyle = 9 + $zOffset; break;
+                                        case 'father-name':     $cellText = $vals['fatherName']; $cellStyle = 9 + $zOffset; break;
+                                        case 'gender':          $cellText = $vals['gender']; $cellStyle = $isFemale ? (13 + $zOffset) : (12 + $zOffset); break;
+                                        case 'dob':             $cellText = $vals['dob']; break;
+                                        case 'passport':        $cellText = $person->passport_number ?? '—'; $cellStyle = 10 + $zOffset; break;
+                                        case 'doi':             $cellText = $vals['doi']; break;
+                                        case 'expiry':          $cellText = $person->passport_expiry_date ?? '—'; break;
+                                        case 'cnic':            $cellText = $person->cnic ?? '—'; break;
+                                        case 'phone':           $cellText = $vals['phone']; break;
+                                        case 'emergency-phone': $cellText = $vals['emergencyPhone']; break;
+                                        case 'ticket-status':   $cellText = $vals['ticketStatus']; break;
+                                        case 'booking-ref':     $cellText = $vals['voucherNo'] . "\n" . $vals['clientName']; $cellStyle = 9 + $zOffset; break;
+                                        case 'voucher':         $cellText = $vals['voucherNo']; $cellStyle = 10 + $zOffset; break;
+                                        case 'client':          $cellText = $vals['clientName']; $cellStyle = 9 + $zOffset; break;
+                                        case 'care-of':         $cellText = $vals['careOf']; $cellStyle = 9 + $zOffset; break;
+                                        case 'package':         $cellText = $vals['pkg']; $cellStyle = 9 + $zOffset; break;
+                                        case 'room':            $cellText = $vals['roomInfo']; break;
+                                        case 'hotel':           $cellText = $person->hotel_name ?? '—'; $cellStyle = 9 + $zOffset; break;
+                                        case 'location':        $cellText = $vals['location']; break;
+                                        case 'camp':            $cellText = $vals['campName']; $cellStyle = 9 + $zOffset; break;
+                                        case 'dep-flight':      $cellText = $vals['depFlight']; $cellStyle = 9 + $zOffset; break;
+                                        case 'ret-flight':      $cellText = $vals['retFlight']; $cellStyle = 9 + $zOffset; break;
+                                        case 'status':          $cellText = $vals['status']; break;
+                                    }
+                                    if ($cellText !== null) {
+                                        $pRowCells .= '<c r="' . $cLetter . $curRow . '" s="' . $cellStyle . '" t="inlineStr"><is><t>' . $xmlEscape($cellText) . '</t></is></c>';
                                     }
                                 }
                                 $rowsXml .= '<row r="' . $curRow . '" ht="48" customHeight="1">' . $pRowCells . '</row>';
@@ -1015,26 +1076,40 @@ class CareOfPersonReportController extends Controller
                 ['label' => 'Total Received',  'val' => 'PKR ' . number_format($data['totalReceived'])],
                 ['label' => 'Total Balance',   'val' => 'PKR ' . number_format($data['totalBalance'])],
             ];
-            $kpiColsSpan = (int)floor($totalColsCount / 6);
-            $remSpan = $totalColsCount - ($kpiColsSpan * 5);
+            if ($totalColsCount >= 6) {
+                $kpiColsSpan = (int)floor($totalColsCount / 6);
+                $remSpan = $totalColsCount - ($kpiColsSpan * 5);
 
-            echo '<tr>';
-            for ($k = 0; $k < 6; $k++) {
-                $span = ($k === 5) ? $remSpan : $kpiColsSpan;
-                echo '<th colspan="' . $span . '" class="kpi-th">' . htmlspecialchars($kpis[$k]['label']) . '</th>';
-            }
-            echo '</tr>';
+                echo '<tr>';
+                for ($k = 0; $k < 6; $k++) {
+                    $span = ($k === 5) ? $remSpan : $kpiColsSpan;
+                    echo '<th colspan="' . $span . '" class="kpi-th">' . htmlspecialchars($kpis[$k]['label']) . '</th>';
+                }
+                echo '</tr>';
 
-            echo '<tr>';
-            for ($k = 0; $k < 6; $k++) {
-                $span = ($k === 5) ? $remSpan : $kpiColsSpan;
-                echo '<td colspan="' . $span . '" class="kpi-td">' . htmlspecialchars($kpis[$k]['val']) . '</td>';
+                echo '<tr>';
+                for ($k = 0; $k < 6; $k++) {
+                    $span = ($k === 5) ? $remSpan : $kpiColsSpan;
+                    echo '<td colspan="' . $span . '" class="kpi-td">' . htmlspecialchars($kpis[$k]['val']) . '</td>';
+                }
+                echo '</tr>';
+            } else {
+                echo '<tr>';
+                for ($k = 0; $k < $totalColsCount; $k++) {
+                    echo '<th class="kpi-th">' . htmlspecialchars($kpis[$k]['label']) . '</th>';
+                }
+                echo '</tr>';
+                echo '<tr>';
+                for ($k = 0; $k < $totalColsCount; $k++) {
+                    echo '<td class="kpi-td">' . htmlspecialchars($kpis[$k]['val']) . '</td>';
+                }
+                echo '</tr>';
             }
-            echo '</tr>';
 
             echo '<tr><td colspan="' . $totalColsCount . '" style="height: 12px; border: none; background: #FFFFFF;"></td></tr>';
 
             // Manifest Groups
+            $includeFatherInName = !isset($activeCols['father-name']);
             foreach ($grouped as $careOfName => $bookings) {
                 $allGroupPersons = $bookings->flatMap(fn($b) => $b->persons->map(function ($p) use ($b) {
                     $p->parent_booking = $b;
@@ -1071,17 +1146,9 @@ class CareOfPersonReportController extends Controller
                     $pIndex = 1;
                     foreach ($allGroupPersons as $person) {
                         $booking = $person->parent_booking;
-                        $gender = strtoupper($person->gender ?? 'MALE');
-                        $isFemale = ($gender === 'FEMALE');
+                        $vals = $this->formatPersonExportValues($person, $booking, $includeFatherInName);
+                        $isFemale = $vals['isFemale'];
                         $genderClass = $isFemale ? 'gender-female' : 'gender-male';
-                        $hb = BookingPerson::formatHbNumber($person->hb_number);
-                        $doi = $person->date_of_issue ?: ($person->passport_issue_date ?: '—');
-                        $roomInfo = ($person->room_number ? 'Room ' . $person->room_number : '') . ($person->room_type ? ' (' . $person->room_type . ')' : '');
-
-                        $voucherNo = $booking ? ($booking->voucher_number ?: ('UB' . str_pad($booking->id, 6, '0', STR_PAD_LEFT))) : '—';
-                        $clientName = $booking ? ($booking->booking_for === 'company' ? ($booking->company->company_name ?? 'N/A') : ($booking->client->name ?? 'N/A')) : '—';
-                        $pkg = $booking ? ($booking->package->package_title ?? $booking->package->name ?? $booking->package_name ?? ucfirst($booking->package_type ?? 'N/A')) : '—';
-                        $campName = $booking ? ($booking->camp ?: '—') : '—';
 
                         $zebraClass = ($pIndex % 2 === 0) ? 'class="row-zebra"' : '';
 
@@ -1124,67 +1191,38 @@ class CareOfPersonReportController extends Controller
                                     }
                                     break;
 
-                                case 'hajj-id':
-                                    echo '<td class="center fw-bold text-cell">' . htmlspecialchars($person->hajj_id ?? '—') . '</td>';
-                                    break;
-
-                                case 'hb':
-                                    echo '<td class="center fw-bold text-cell">' . htmlspecialchars($hb ?: '—') . '</td>';
-                                    break;
-
+                                case 'hajj-id':         echo '<td class="center fw-bold text-cell">' . htmlspecialchars($person->hajj_id ?? '—') . '</td>'; break;
+                                case 'hb':              echo '<td class="center fw-bold text-cell">' . htmlspecialchars($vals['hb']) . '</td>'; break;
                                 case 'name':
-                                    $pName = htmlspecialchars($person->full_name ?: ($person->given_name . ' ' . $person->surname));
-                                    $fNameHtml = '';
-                                    if (!empty($person->father_name)) {
-                                        $rel = $isFemale ? 'D/O, W/O' : 'S/O';
-                                        $fNameHtml = '<br><span style="font-size: 9px; color: #64748B;">' . $rel . ': ' . htmlspecialchars($person->father_name) . '</span>';
-                                    }
-                                    echo '<td><strong>' . $pName . '</strong>' . $fNameHtml . '</td>';
+                                    $fNameHtml = $vals['fatherSubtitle'] !== ''
+                                        ? '<br><span style="font-size: 9px; color: #64748B;">' . htmlspecialchars($vals['fatherSubtitle']) . '</span>'
+                                        : '';
+                                    echo '<td><strong>' . htmlspecialchars($vals['fullName']) . '</strong>' . $fNameHtml . '</td>';
                                     break;
-
-                                case 'gender':
-                                    echo '<td class="center ' . $genderClass . '">' . htmlspecialchars($gender) . '</td>';
-                                    break;
-
-                                case 'passport':
-                                    echo '<td class="center fw-bold text-cell">' . htmlspecialchars($person->passport_number ?? '—') . '</td>';
-                                    break;
-
-                                case 'doi':
-                                    echo '<td class="center text-cell">' . htmlspecialchars($doi) . '</td>';
-                                    break;
-
-                                case 'expiry':
-                                    echo '<td class="center text-cell">' . htmlspecialchars($person->passport_expiry_date ?? '—') . '</td>';
-                                    break;
-
-                                case 'cnic':
-                                    echo '<td class="center text-cell">' . htmlspecialchars($person->cnic ?? '—') . '</td>';
-                                    break;
-
-                                case 'phone':
-                                    echo '<td class="center text-cell">' . htmlspecialchars($person->phone ?: ($booking->phone ?? '—')) . '</td>';
-                                    break;
-
-                                case 'booking-ref':
-                                    echo '<td>' . htmlspecialchars($voucherNo) . '<br><span style="font-size: 9px; color: #64748B;">' . htmlspecialchars($clientName) . '</span></td>';
-                                    break;
-
-                                case 'package':
-                                    echo '<td>' . htmlspecialchars($pkg) . '</td>';
-                                    break;
-
-                                case 'room':
-                                    echo '<td class="center">' . htmlspecialchars($roomInfo ?: '—') . '</td>';
-                                    break;
-
-                                case 'hotel':
-                                    echo '<td>' . htmlspecialchars($person->hotel_name ?? '—') . '</td>';
-                                    break;
-
-                                case 'camp':
-                                    echo '<td>' . htmlspecialchars($campName) . '</td>';
-                                    break;
+                                case 'given-name':      echo '<td>' . htmlspecialchars($vals['givenName']) . '</td>'; break;
+                                case 'surname':         echo '<td>' . htmlspecialchars($vals['surname']) . '</td>'; break;
+                                case 'father-name':     echo '<td>' . htmlspecialchars($vals['fatherName']) . '</td>'; break;
+                                case 'gender':          echo '<td class="center ' . $genderClass . '">' . htmlspecialchars($vals['gender']) . '</td>'; break;
+                                case 'dob':             echo '<td class="center text-cell">' . htmlspecialchars($vals['dob']) . '</td>'; break;
+                                case 'passport':        echo '<td class="center fw-bold text-cell">' . htmlspecialchars($person->passport_number ?? '—') . '</td>'; break;
+                                case 'doi':             echo '<td class="center text-cell">' . htmlspecialchars($vals['doi']) . '</td>'; break;
+                                case 'expiry':          echo '<td class="center text-cell">' . htmlspecialchars($person->passport_expiry_date ?? '—') . '</td>'; break;
+                                case 'cnic':            echo '<td class="center text-cell">' . htmlspecialchars($person->cnic ?? '—') . '</td>'; break;
+                                case 'phone':           echo '<td class="center text-cell">' . htmlspecialchars($vals['phone']) . '</td>'; break;
+                                case 'emergency-phone': echo '<td class="center text-cell">' . htmlspecialchars($vals['emergencyPhone']) . '</td>'; break;
+                                case 'ticket-status':   echo '<td class="center">' . htmlspecialchars($vals['ticketStatus']) . '</td>'; break;
+                                case 'booking-ref':     echo '<td>' . htmlspecialchars($vals['voucherNo']) . '<br><span style="font-size: 9px; color: #64748B;">' . htmlspecialchars($vals['clientName']) . '</span></td>'; break;
+                                case 'voucher':         echo '<td class="center fw-bold text-cell">' . htmlspecialchars($vals['voucherNo']) . '</td>'; break;
+                                case 'client':          echo '<td>' . htmlspecialchars($vals['clientName']) . '</td>'; break;
+                                case 'care-of':         echo '<td>' . htmlspecialchars($vals['careOf']) . '</td>'; break;
+                                case 'package':         echo '<td>' . htmlspecialchars($vals['pkg']) . '</td>'; break;
+                                case 'room':            echo '<td class="center">' . htmlspecialchars($vals['roomInfo']) . '</td>'; break;
+                                case 'hotel':           echo '<td>' . htmlspecialchars($person->hotel_name ?? '—') . '</td>'; break;
+                                case 'location':        echo '<td class="center">' . htmlspecialchars($vals['location']) . '</td>'; break;
+                                case 'camp':            echo '<td>' . htmlspecialchars($vals['campName']) . '</td>'; break;
+                                case 'dep-flight':      echo '<td>' . htmlspecialchars($vals['depFlight']) . '</td>'; break;
+                                case 'ret-flight':      echo '<td>' . htmlspecialchars($vals['retFlight']) . '</td>'; break;
+                                case 'status':          echo '<td class="center">' . htmlspecialchars($vals['status']) . '</td>'; break;
                             }
                         }
                         echo '</tr>';
