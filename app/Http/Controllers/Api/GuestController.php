@@ -52,6 +52,12 @@ class GuestController extends Controller
                     $startingPrice = (float) $pkg->price_double;
                 } elseif (!empty($pkg->adult_pkr) && $pkg->adult_pkr > 0) {
                     $startingPrice = (float) $pkg->adult_pkr;
+                } elseif (!empty($pkg->maktab_c_quad_pkr) && $pkg->maktab_c_quad_pkr > 0) {
+                    $startingPrice = (float) $pkg->maktab_c_quad_pkr;
+                } elseif (!empty($pkg->maktab_a_quad_pkr) && $pkg->maktab_a_quad_pkr > 0) {
+                    $startingPrice = (float) $pkg->maktab_a_quad_pkr;
+                } elseif (!empty($pkg->azizia_quad_pkr) && $pkg->azizia_quad_pkr > 0) {
+                    $startingPrice = (float) $pkg->azizia_quad_pkr;
                 } elseif (!empty($pkg->price) && $pkg->price > 0) {
                     $startingPrice = (float) $pkg->price;
                 }
@@ -187,6 +193,12 @@ class GuestController extends Controller
             $startingPrice = (float) $package->price_double;
         } elseif (!empty($package->adult_pkr) && $package->adult_pkr > 0) {
             $startingPrice = (float) $package->adult_pkr;
+        } elseif (!empty($package->maktab_c_quad_pkr) && $package->maktab_c_quad_pkr > 0) {
+            $startingPrice = (float) $package->maktab_c_quad_pkr;
+        } elseif (!empty($package->maktab_a_quad_pkr) && $package->maktab_a_quad_pkr > 0) {
+            $startingPrice = (float) $package->maktab_a_quad_pkr;
+        } elseif (!empty($package->azizia_quad_pkr) && $package->azizia_quad_pkr > 0) {
+            $startingPrice = (float) $package->azizia_quad_pkr;
         } elseif (!empty($package->price) && $package->price > 0) {
             $startingPrice = (float) $package->price;
         }
@@ -718,7 +730,7 @@ class GuestController extends Controller
             'full_name'                => 'required|string|max:150',
             'phone_number'             => 'required|string|max:30',
             'email'                    => 'nullable|email|max:150',
-            'cnic'                     => 'required|string|max:30',
+            'cnic'                     => 'nullable|string|max:30',
             'requirements'             => 'nullable|array',
             'requirements.*.title'     => 'required_with:requirements|string|max:200',
             'requirements.*.file'      => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:5120',

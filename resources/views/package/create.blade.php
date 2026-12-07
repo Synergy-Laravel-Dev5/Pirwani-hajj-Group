@@ -138,6 +138,10 @@
                                     <label class="form-label fw-bold">Gregorian Year</label>
                                     <input type="text" name="gregorian_year" class="form-control" placeholder="e.g. 2027" value="{{ old('gregorian_year') }}">
                                 </div>
+                                <div class="col-md-4">
+                                    <label class="form-label fw-bold">Package Image / Design Image (For App)</label>
+                                    <input type="file" name="package_image" class="form-control" accept="image/*">
+                                </div>
                             </div>
 
                             <h5 class="section-subhead">✈️ Flight Route & Dates (For Brochure Header)</h5>

@@ -9,6 +9,7 @@ use App\Models\TrainingSession;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 
 class PackageController extends Controller
@@ -42,6 +43,10 @@ class PackageController extends Controller
     {
         $this->authorize('package_create');
         $data = $this->validated($request);
+
+        if ($request->hasFile('package_image')) {
+            $data['package']['package_image'] = $request->file('package_image')->store('packages/hajj', 'public');
+        }
 
         $package = DB::transaction(function () use ($request, $data) {
             $package = new Package();
@@ -101,6 +106,15 @@ class PackageController extends Controller
         $this->authorize('package_edit');
         $package = Package::findOrFail($id);
         $data = $this->validated($request);
+
+        if ($request->hasFile('package_image')) {
+            if ($package->package_image && Storage::disk('public')->exists($package->package_image)) {
+                Storage::disk('public')->delete($package->package_image);
+            }
+            $data['package']['package_image'] = $request->file('package_image')->store('packages/hajj', 'public');
+        } else {
+            unset($data['package']['package_image']);
+        }
 
         DB::transaction(function () use ($request, $package, $data) {
             $package->fill($data['package']);
@@ -250,6 +264,7 @@ class PackageController extends Controller
             'services_title' => 'nullable|string|max:255',
             'services_content' => 'nullable|string',
             'feature_icons' => 'nullable|array',
+            'package_image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
         ]);
 
         if ($request->hasFile('feature_icons_files')) {

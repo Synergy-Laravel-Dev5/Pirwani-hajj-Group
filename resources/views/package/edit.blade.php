@@ -143,6 +143,15 @@
                                     <label class="form-label fw-bold">Gregorian Year</label>
                                     <input type="text" name="gregorian_year" class="form-control" placeholder="2027" value="{{ old('gregorian_year', $package->gregorian_year ?? ($package->year ?? '2027')) }}">
                                 </div>
+                                <div class="col-md-4">
+                                    <label class="form-label fw-bold">Package Image / Design Image (For App)</label>
+                                    <input type="file" name="package_image" class="form-control" accept="image/*">
+                                    @if($package->package_image_url)
+                                        <div class="mt-2">
+                                            <img src="{{ $package->package_image_url }}" alt="Package Image" style="max-height: 80px; border-radius: 6px; border: 1px solid #ddd;">
+                                        </div>
+                                    @endif
+                                </div>
                             </div>
 
                             <h5 class="section-subhead">✈️ Flight Route & Dates (For Brochure Header)</h5>
