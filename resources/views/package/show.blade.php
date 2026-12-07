@@ -705,6 +705,9 @@
             <a href="{{ route('package.edit', $package->id) }}" class="btn btn-warning btn-sm fw-bold px-3 d-flex align-items-center gap-1" style="background:#E8C874;border:none;color:#000;">
                 <i class="mdi mdi-pencil"></i> Edit
             </a>
+            <button onclick="saveDesignImage(false)" class="btn-action-print" id="btn-save-design-img" title="Save this brochure design as the package image for the mobile app">
+                <i class="mdi mdi-image-check"></i> Save Design Image
+            </button>
             <button onclick="window.print()" class="btn-action-print">
                 <i class="mdi mdi-printer"></i> Print
             </button>
@@ -1193,6 +1196,72 @@
                 }
             }
         }
+
+        async function saveDesignImage(isAuto = false) {
+            const btn = document.getElementById('btn-save-design-img');
+            const originalContent = btn ? btn.innerHTML : '';
+            if (btn && !isAuto) {
+                btn.innerHTML = '<i class="mdi mdi-loading mdi-spin"></i> Saving Image...';
+                btn.disabled = true;
+            }
+
+            const element = document.getElementById('brochure-container');
+            if (!element || typeof html2canvas === 'undefined') {
+                if (btn && !isAuto) {
+                    btn.innerHTML = originalContent;
+                    btn.disabled = false;
+                }
+                return;
+            }
+
+            try {
+                if (document.fonts && document.fonts.ready) {
+                    await document.fonts.ready;
+                }
+                const canvas = await html2canvas(element, {
+                    scale: 2,
+                    useCORS: true,
+                    allowTaint: true,
+                    scrollY: 0,
+                    scrollX: 0,
+                    backgroundColor: '#FAF5EB',
+                    logging: false
+                });
+
+                const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+                if (!blob) return;
+
+                const formData = new FormData();
+                formData.append('design_image', blob, 'hajj-package-{{ $package->id }}.jpg');
+                formData.append('_token', '{{ csrf_token() }}');
+
+                const res = await fetch('{{ route("package.uploadDesignImage", $package->id) }}', {
+                    method: 'POST',
+                    body: formData,
+                    headers: { 'Accept': 'application/json' }
+                });
+
+                if (res.ok && btn) {
+                    btn.innerHTML = '<i class="mdi mdi-check-circle text-success"></i> Design Image Saved';
+                    setTimeout(() => {
+                        btn.innerHTML = originalContent;
+                        btn.disabled = false;
+                    }, 2500);
+                }
+            } catch (err) {
+                console.error('Auto design image capture failed:', err);
+                if (btn) {
+                    btn.innerHTML = originalContent;
+                    btn.disabled = false;
+                }
+            }
+        }
+
+        @if(empty($package->package_image) || session('auto_capture_design'))
+        window.addEventListener('load', () => {
+            setTimeout(() => saveDesignImage(true), 600);
+        });
+        @endif
     </script>
 
 </body>

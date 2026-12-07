@@ -310,6 +310,7 @@ Route::middleware('auth')->group(function () {
                 Route::post('store', 'store')->name('package.store');
                 Route::get('edit/{id}', 'edit')->name('package.edit');
                 Route::get('show/{id}', 'show')->name('package.show');
+                Route::post('design-image/{id}', 'uploadDesignImage')->name('package.uploadDesignImage');
                 Route::get('pdf/{id}', 'pdf')->name('package.pdf');
                 Route::put('update/{id}', 'update')->name('package.update');
                 Route::delete('delete/{id}', 'destroy')->name('package.delete');

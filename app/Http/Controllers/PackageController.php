@@ -44,7 +44,8 @@ class PackageController extends Controller
         $this->authorize('package_create');
         $data = $this->validated($request);
 
-        if ($request->hasFile('package_image')) {
+        $hasManualImage = $request->hasFile('package_image');
+        if ($hasManualImage) {
             $data['package']['package_image'] = $request->file('package_image')->store('packages/hajj', 'public');
         }
 
@@ -57,7 +58,12 @@ class PackageController extends Controller
             return $package;
         });
 
-        return redirect()->route('package.show', $package->id)->with('success', 'Package created successfully.');
+        $redirect = redirect()->route('package.show', $package->id)->with('success', 'Package created successfully.');
+        if (!$hasManualImage) {
+            $redirect->with('auto_capture_design', true);
+        }
+
+        return $redirect;
     }
     public function edit($id)
     {
@@ -107,7 +113,8 @@ class PackageController extends Controller
         $package = Package::findOrFail($id);
         $data = $this->validated($request);
 
-        if ($request->hasFile('package_image')) {
+        $hasManualImage = $request->hasFile('package_image');
+        if ($hasManualImage) {
             if ($package->package_image && Storage::disk('public')->exists($package->package_image)) {
                 Storage::disk('public')->delete($package->package_image);
             }
@@ -128,7 +135,39 @@ class PackageController extends Controller
             $this->saveRelations($request, $package, $data);
         });
 
-        return redirect()->route('package.show', $package->id)->with('success', 'Package updated successfully.');
+        $redirect = redirect()->route('package.show', $package->id)->with('success', 'Package updated successfully.');
+        if (!$hasManualImage) {
+            $redirect->with('auto_capture_design', true);
+        }
+
+        return $redirect;
+    }
+
+    /**
+     * Save the rendered Hajj brochure design image into package_image for the mobile app.
+     */
+    public function uploadDesignImage(Request $request, $id)
+    {
+        $this->authorize('package_show');
+        $package = Package::findOrFail($id);
+
+        $request->validate([
+            'design_image' => 'required|image|mimes:jpeg,png,jpg,webp|max:10240',
+        ]);
+
+        if ($package->package_image && Storage::disk('public')->exists($package->package_image)) {
+            Storage::disk('public')->delete($package->package_image);
+        }
+
+        $path = $request->file('design_image')->store('packages/hajj', 'public');
+        $package->update(['package_image' => $path]);
+
+        return response()->json([
+            'success'           => true,
+            'message'           => 'Design image saved to package.',
+            'package_image'     => $path,
+            'package_image_url' => $package->package_image_url,
+        ]);
     }
     public function destroy($id)
     {
