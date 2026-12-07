@@ -16,6 +16,20 @@ class RoomInventoryController extends Controller
 {
     use AuthorizesRequests;
 
+    /**
+     * Filter queries related to hotels by city/place, normalizing Madinah/Medinah spelling.
+     */
+    private function applyHotelCityFilter($query, string $city): void
+    {
+        $cityPlaces = [strtolower(trim($city))];
+        if ($cityPlaces[0] === 'madinah') {
+            $cityPlaces[] = 'medinah';
+        }
+        $query->whereHas('hotel', function ($q) use ($cityPlaces) {
+            $q->whereIn(DB::raw('LOWER(TRIM(place))'), $cityPlaces);
+        });
+    }
+
     public function index(Request $request)
     {
         $this->authorize('room_inventory_view');
@@ -69,9 +83,7 @@ class RoomInventoryController extends Controller
         }
 
         if ($city) {
-            $soldItemsQuery->whereHas('hotel', function ($q) use ($city) {
-                $q->where('city', $city)->orWhere('place', $city);
-            });
+            $this->applyHotelCityFilter($soldItemsQuery, $city);
         }
 
         if ($roomType) {
@@ -110,9 +122,7 @@ class RoomInventoryController extends Controller
         }
 
         if ($city) {
-            $inventoryQuery->whereHas('hotel', function ($q) use ($city) {
-                $q->where('city', $city)->orWhere('place', $city);
-            });
+            $this->applyHotelCityFilter($inventoryQuery, $city);
         }
 
         $inventories = $inventoryQuery->get();

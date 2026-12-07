@@ -20,9 +20,89 @@ class CheckInReportController extends Controller
     public function index(Request $request)
     {
         $this->authorize('check_in_report_view');
-        $data = $this->getFilteredCheckInData($request);
+        $data = $this->getFilteredCheckInData($request, false);
+
+        if (($data['viewMode'] ?? 'consolidated') === 'consolidated') {
+            $persons = collect($data['consolidatedPilgrims'] ?? [])->pluck('person')->filter();
+        } else {
+            $persons = collect($data['hotelStays'] ?? [])
+                ->pluck('booking')
+                ->filter()
+                ->unique('id')
+                ->flatMap(fn($b) => $b->persons ?? []);
+        }
+        $this->prepareWebPhotoThumbnails($persons);
 
         return view('reports.check_in', $data);
+    }
+
+    private function prepareWebPhotoThumbnails(iterable $persons): void
+    {
+        $webThumbDir = public_path('uploads/thumbs');
+        $canWrite = (is_dir($webThumbDir) || @mkdir($webThumbDir, 0777, true)) && is_writable($webThumbDir);
+
+        $urlMemo = [];
+        $createdNow = 0;
+        $maxNewPerRequest = 250;
+
+        foreach ($persons as $person) {
+            if (!$person || empty($person->photo)) {
+                if ($person) {
+                    $person->web_photo_url = null;
+                }
+                continue;
+            }
+
+            $raw = (string) $person->photo;
+            if (array_key_exists($raw, $urlMemo)) {
+                $person->web_photo_url = $urlMemo[$raw];
+                continue;
+            }
+
+            if (str_starts_with($raw, 'http://') || str_starts_with($raw, 'https://')) {
+                $urlMemo[$raw] = $raw;
+                $person->web_photo_url = $raw;
+                continue;
+            }
+
+            $fullPath = $this->resolvePhotoPath($raw);
+            if (!$fullPath) {
+                $urlMemo[$raw] = null;
+                $person->web_photo_url = null;
+                continue;
+            }
+
+            $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
+            $fileSize = @filesize($fullPath) ?: 0;
+            if (!$canWrite || ($fileSize <= 25600 && in_array($ext, ['jpg', 'jpeg'], true))) {
+                $urlMemo[$raw] = asset(ltrim($raw, '/\\'));
+                $person->web_photo_url = $urlMemo[$raw];
+                continue;
+            }
+
+            $mtime = @filemtime($fullPath) ?: 0;
+            $hash = md5($fullPath . '_' . $mtime . '_100x110');
+            $expectedThumb = $webThumbDir . '/' . $hash . '.jpg';
+
+            if (file_exists($expectedThumb) && filesize($expectedThumb) > 0) {
+                $urlMemo[$raw] = asset('uploads/thumbs/' . $hash . '.jpg');
+                $person->web_photo_url = $urlMemo[$raw];
+                continue;
+            }
+
+            if ($createdNow < $maxNewPerRequest) {
+                $thumbPath = $this->getFastThumbnail($raw, $webThumbDir, 100, 110);
+                if ($thumbPath && file_exists($thumbPath) && basename(dirname($thumbPath)) === 'thumbs') {
+                    $createdNow++;
+                    $urlMemo[$raw] = asset('uploads/thumbs/' . basename($thumbPath));
+                    $person->web_photo_url = $urlMemo[$raw];
+                    continue;
+                }
+            }
+
+            $urlMemo[$raw] = asset(ltrim($raw, '/\\'));
+            $person->web_photo_url = $urlMemo[$raw];
+        }
     }
 
     public function exportPdf(Request $request)
@@ -31,21 +111,24 @@ class CheckInReportController extends Controller
         @set_time_limit(600);
         @ini_set('memory_limit', '2048M');
 
-        $data = $this->getFilteredCheckInData($request);
+        $data = $this->getFilteredCheckInData($request, true);
         $data['visibleColumns'] = $this->parseVisibleColumns($request);
 
-        $thumbDir = $this->ensureThumbnailDir();
-        if (($data['viewMode'] ?? 'stays') === 'consolidated') {
-            foreach ($data['consolidatedPilgrims'] ?? [] as $row) {
-                if (!empty($row->person?->photo)) {
-                    $row->person->thumb_photo = $this->getFastThumbnail($row->person->photo, $thumbDir, 60, 72);
+        $showPictures = ($data['visibleColumns'] === null || in_array('picture', $data['visibleColumns'], true));
+        if ($showPictures) {
+            $thumbDir = $this->ensureThumbnailDir();
+            if (($data['viewMode'] ?? 'stays') === 'consolidated') {
+                foreach ($data['consolidatedPilgrims'] ?? [] as $row) {
+                    if (!empty($row->person?->photo)) {
+                        $row->person->thumb_photo = $this->getFastThumbnail($row->person->photo, $thumbDir, 60, 72);
+                    }
                 }
-            }
-        } else {
-            foreach ($data['hotelStays'] ?? [] as $stay) {
-                foreach ($stay->booking?->persons ?? [] as $person) {
-                    if (!empty($person->photo)) {
-                        $person->thumb_photo = $this->getFastThumbnail($person->photo, $thumbDir, 60, 72);
+            } else {
+                foreach ($data['hotelStays'] ?? [] as $stay) {
+                    foreach ($stay->booking?->persons ?? [] as $person) {
+                        if (!empty($person->photo)) {
+                            $person->thumb_photo = $this->getFastThumbnail($person->photo, $thumbDir, 60, 72);
+                        }
                     }
                 }
             }
@@ -75,7 +158,7 @@ class CheckInReportController extends Controller
         @set_time_limit(300);
         @ini_set('memory_limit', '1024M');
 
-        $data           = $this->getFilteredCheckInData($request);
+        $data           = $this->getFilteredCheckInData($request, true);
         $viewMode       = $data['viewMode'] ?? 'stays';
         $isConsolidated = $viewMode === 'consolidated';
         $visibleCols    = $this->parseVisibleColumns($request);
@@ -584,7 +667,7 @@ class CheckInReportController extends Controller
         ])->deleteFileAfterSend(true);
     }
 
-    private function getFilteredCheckInData(Request $request): array
+    private function getFilteredCheckInData(Request $request, bool $forExport = false): array
     {
         $rawHotel = $request->get('hotel_name');
         $hotelFilter = [];
@@ -641,10 +724,9 @@ class CheckInReportController extends Controller
         }
 
         // Query BookingHotel records with active bookings
-        $query = BookingHotel::with(['booking.client', 'booking.company', 'booking.package', 'booking.persons'])
-            ->whereHas('booking', function ($q) {
-                $q->whereNull('deleted_at')->whereNotIn('status', ['cancelled', 'rejected']);
-            });
+        $query = BookingHotel::whereHas('booking', function ($q) {
+            $q->whereNull('deleted_at')->whereNotIn('status', ['cancelled', 'rejected']);
+        });
 
         // Hotel name filter (Multi-Select or Single)
         if (!empty($hotelFilter)) {
@@ -754,149 +836,201 @@ class CheckInReportController extends Controller
             });
         }
 
-        // Order by check_in date ascending
-        $hotelStays = $query->orderBy('check_in', 'asc')->get();
+        $isConsolidatedMode = ($viewMode === 'consolidated');
 
-        // ══════════════════════════════════════════════════════════════════
-        // Azizia Check-In Phase Filtering (1st vs 2nd vs Both Check-Ins)
-        // ══════════════════════════════════════════════════════════════════
-        if ($locationFilter === 'azizia' && in_array($aziziaPhase, ['first', 'second'])) {
-            $filteredStays = collect();
-            $groupedByBooking = $hotelStays->groupBy('booking_id');
-            foreach ($groupedByBooking as $bId => $bStays) {
-                $sortedStays = $bStays->values();
-                if ($aziziaPhase === 'first' && isset($sortedStays[0])) {
-                    $filteredStays->push($sortedStays[0]);
-                } elseif ($aziziaPhase === 'second' && isset($sortedStays[1])) {
-                    $filteredStays->push($sortedStays[1]);
+        if ($isConsolidatedMode) {
+            // Consolidated view only needs stay IDs/room totals first; avoids hydrating 1000+ stay relations twice
+            $stayRowsLight = $query->select(['id', 'booking_id', 'no_of_rooms', 'location', 'check_in'])
+                ->orderBy('check_in', 'asc')
+                ->get();
+
+            if ($locationFilter === 'azizia' && in_array($aziziaPhase, ['first', 'second'])) {
+                $filteredStays = collect();
+                foreach ($stayRowsLight->groupBy('booking_id') as $bStays) {
+                    $sortedStays = $bStays->values();
+                    if ($aziziaPhase === 'first' && isset($sortedStays[0])) {
+                        $filteredStays->push($sortedStays[0]);
+                    } elseif ($aziziaPhase === 'second' && isset($sortedStays[1])) {
+                        $filteredStays->push($sortedStays[1]);
+                    }
                 }
+                $stayRowsLight = $filteredStays;
             }
-            $hotelStays = $filteredStays->sortBy('check_in')->values();
-        }
 
-        // Tag every Azizia stay with its phase label (1st Check-In vs 2nd Check-In)
-        $allAziziaBookingGroups = BookingHotel::where('location', 'azizia')
-            ->whereIn('booking_id', $hotelStays->pluck('booking_id')->unique())
-            ->orderBy('check_in', 'asc')
-            ->get()
-            ->groupBy('booking_id');
+            $totalStays           = $stayRowsLight->count();
+            $totalRooms           = $stayRowsLight->sum('no_of_rooms');
+            $matchingBookingIds   = $stayRowsLight->pluck('booking_id')->unique()->values();
+            $hotelStays           = collect();
+            $consolidatedPilgrims = collect();
+            $totalPilgrims        = 0;
 
-        foreach ($hotelStays as $stay) {
-            if (strtolower($stay->location) === 'azizia') {
-                $bAzStays = $allAziziaBookingGroups->get($stay->booking_id, collect());
-                $idx = $bAzStays->search(fn($s) => $s->id == $stay->id);
-                if ($idx === 0) {
-                    $stay->azizia_phase_label = '1st Check-In (Pre-Hajj)';
-                    $stay->azizia_phase_badge = 'bg-warning text-dark';
-                } elseif ($idx === 1) {
-                    $stay->azizia_phase_label = '2nd Check-In (Post-Hajj)';
-                    $stay->azizia_phase_badge = 'bg-info text-dark';
-                } else {
-                    $stay->azizia_phase_label = 'Azizia Check-In';
-                    $stay->azizia_phase_badge = 'bg-secondary text-white';
+            if ($matchingBookingIds->isNotEmpty()) {
+                $bookingsForConsolidated = Booking::select([
+                    'id', 'voucher_number', 'client_id', 'company_id', 'package_id', 'camp', 'passport_number', 'no_of_pax'
+                ])->with([
+                    'client:id,name',
+                    'company:id,company_name',
+                    'package:id,package_title,name,camp_category',
+                    'persons' => function ($pq) {
+                        $pq->select(['id', 'booking_id', 'full_name', 'gender', 'passport_number', 'hajj_id', 'hb_number', 'photo'])
+                           ->orderBy('id', 'asc');
+                    },
+                    'hotels' => function ($hq) {
+                        $hq->select(['id', 'booking_id', 'hotel_name', 'location', 'room_type', 'room_number', 'check_in', 'check_out'])
+                           ->orderBy('check_in', 'asc');
+                    }
+                ])
+                ->whereIn('id', $matchingBookingIds)
+                ->get();
+
+                $totalPilgrims = $bookingsForConsolidated->sum(fn($b) => $b->persons->count());
+                if ($totalPilgrims === 0 && $totalStays > 0) {
+                    $totalPilgrims = $bookingsForConsolidated->sum('no_of_pax');
                 }
-            }
-        }
 
-        // ══════════════════════════════════════════════════════════════════
-        // Consolidated Pilgrim View (1 Row Per Haji - All Locations in One)
-        // ══════════════════════════════════════════════════════════════════
-        $matchingBookingIds = $hotelStays->pluck('booking_id')->unique();
-        $consolidatedPilgrims = collect();
+                foreach ($bookingsForConsolidated as $b) {
+                    $allHotels = $b->hotels;
+                    $makkahStay = $allHotels->first(fn($h) => strtolower($h->location) === 'makkah');
+                    $madinahStay = $allHotels->first(fn($h) => strtolower($h->location) === 'madinah');
+                    $minaStay = $allHotels->first(fn($h) => strtolower($h->location) === 'mina');
+                    $azStays = $allHotels->filter(fn($h) => strtolower($h->location) === 'azizia')->sortBy('check_in')->values();
+                    $azizia1Stay = $azStays->get(0);
+                    $azizia2Stay = $azStays->get(1);
 
-        if ($matchingBookingIds->isNotEmpty()) {
-            $bookingsForConsolidated = Booking::with([
-                'client',
-                'company',
-                'package',
-                'persons',
-                'hotels' => function ($hq) {
-                    $hq->orderBy('check_in', 'asc');
-                }
-            ])
-            ->whereIn('id', $matchingBookingIds)
-            ->get();
-
-            foreach ($bookingsForConsolidated as $b) {
-                $allHotels = $b->hotels;
-                $makkahStay = $allHotels->first(fn($h) => strtolower($h->location) === 'makkah');
-                $madinahStay = $allHotels->first(fn($h) => strtolower($h->location) === 'madinah');
-                $minaStay = $allHotels->first(fn($h) => strtolower($h->location) === 'mina');
-                $azStays = $allHotels->filter(fn($h) => strtolower($h->location) === 'azizia')->sortBy('check_in')->values();
-                $azizia1Stay = $azStays->get(0);
-                $azizia2Stay = $azStays->get(1);
-
-                $persons = $b->persons;
-                if ($persons->isEmpty()) {
-                    $consolidatedPilgrims->push((object)[
-                        'is_dummy'      => true,
-                        'person'        => null,
-                        'booking'       => $b,
-                        'client_name'   => $b->client?->name ?? ($b->company?->company_name ?? 'Direct Pilgrim'),
-                        'hajj_id'       => '—',
-                        'hb_number'     => '—',
-                        'gender'        => '—',
-                        'passport'      => $b->passport_number ?: '—',
-                        'makkah'        => $makkahStay,
-                        'azizia1'       => $azizia1Stay,
-                        'mina'          => $minaStay,
-                        'azizia2'       => $azizia2Stay,
-                        'madinah'       => $madinahStay,
-                    ]);
-                } else {
-                    foreach ($persons as $person) {
+                    $persons = $b->persons;
+                    if ($persons->isEmpty()) {
                         $consolidatedPilgrims->push((object)[
-                            'is_dummy'      => false,
-                            'person'        => $person,
+                            'is_dummy'      => true,
+                            'person'        => null,
                             'booking'       => $b,
-                            'client_name'   => $person->full_name,
-                            'hajj_id'       => $person->hajj_id ?: '—',
-                            'hb_number'     => $person->hb_number ?: '—',
-                            'gender'        => $person->gender ?: '—',
-                            'passport'      => $person->passport_number ?: '—',
+                            'client_name'   => $b->client?->name ?? ($b->company?->company_name ?? 'Direct Pilgrim'),
+                            'hajj_id'       => '—',
+                            'hb_number'     => '—',
+                            'gender'        => '—',
+                            'passport'      => $b->passport_number ?: '—',
                             'makkah'        => $makkahStay,
                             'azizia1'       => $azizia1Stay,
                             'mina'          => $minaStay,
                             'azizia2'       => $azizia2Stay,
                             'madinah'       => $madinahStay,
                         ]);
+                    } else {
+                        foreach ($persons as $person) {
+                            $consolidatedPilgrims->push((object)[
+                                'is_dummy'      => false,
+                                'person'        => $person,
+                                'booking'       => $b,
+                                'client_name'   => $person->full_name,
+                                'hajj_id'       => $person->hajj_id ?: '—',
+                                'hb_number'     => $person->hb_number ?: '—',
+                                'gender'        => $person->gender ?: '—',
+                                'passport'      => $person->passport_number ?: '—',
+                                'makkah'        => $makkahStay,
+                                'azizia1'       => $azizia1Stay,
+                                'mina'          => $minaStay,
+                                'azizia2'       => $azizia2Stay,
+                                'madinah'       => $madinahStay,
+                            ]);
+                        }
                     }
                 }
             }
+        } else {
+            // Stay-by-stay view with narrowed columns; skips building unused consolidated collection
+            $hotelStays = $query->select([
+                'id', 'booking_id', 'hotel_name', 'location', 'room_type', 'room_number', 'no_of_rooms', 'no_of_nights', 'check_in', 'check_out'
+            ])->with([
+                'booking:id,voucher_number,client_id,company_id,package_id,camp,passport_number,no_of_pax',
+                'booking.client:id,name',
+                'booking.company:id,company_name',
+                'booking.package:id,package_title,name,camp_category',
+                'booking.persons' => function ($pq) {
+                    $pq->select(['id', 'booking_id', 'full_name', 'given_name', 'surname', 'father_name', 'gender', 'passport_number', 'date_of_issue', 'passport_issue_date', 'passport_expiry_date', 'hajj_id', 'hb_number', 'photo'])
+                       ->orderBy('id', 'asc');
+                },
+            ])->orderBy('check_in', 'asc')->get();
+
+            if ($locationFilter === 'azizia' && in_array($aziziaPhase, ['first', 'second'])) {
+                $filteredStays = collect();
+                foreach ($hotelStays->groupBy('booking_id') as $bStays) {
+                    $sortedStays = $bStays->values();
+                    if ($aziziaPhase === 'first' && isset($sortedStays[0])) {
+                        $filteredStays->push($sortedStays[0]);
+                    } elseif ($aziziaPhase === 'second' && isset($sortedStays[1])) {
+                        $filteredStays->push($sortedStays[1]);
+                    }
+                }
+                $hotelStays = $filteredStays->sortBy('check_in')->values();
+            }
+
+            $aziziaBookingIds = $hotelStays
+                ->filter(fn($s) => strtolower($s->location ?? '') === 'azizia')
+                ->pluck('booking_id')
+                ->unique()
+                ->values();
+
+            if ($aziziaBookingIds->isNotEmpty()) {
+                $allAziziaBookingGroups = BookingHotel::select(['id', 'booking_id', 'check_in'])
+                    ->where('location', 'azizia')
+                    ->whereIn('booking_id', $aziziaBookingIds)
+                    ->orderBy('check_in', 'asc')
+                    ->get()
+                    ->groupBy('booking_id');
+
+                foreach ($hotelStays as $stay) {
+                    if (strtolower($stay->location ?? '') === 'azizia') {
+                        $bAzStays = $allAziziaBookingGroups->get($stay->booking_id, collect());
+                        $idx = $bAzStays->search(fn($s) => $s->id == $stay->id);
+                        if ($idx === 0) {
+                            $stay->azizia_phase_label = '1st Check-In (Pre-Hajj)';
+                            $stay->azizia_phase_badge = 'bg-warning text-dark';
+                        } elseif ($idx === 1) {
+                            $stay->azizia_phase_label = '2nd Check-In (Post-Hajj)';
+                            $stay->azizia_phase_badge = 'bg-info text-dark';
+                        } else {
+                            $stay->azizia_phase_label = 'Azizia Check-In';
+                            $stay->azizia_phase_badge = 'bg-secondary text-white';
+                        }
+                    }
+                }
+            }
+
+            $consolidatedPilgrims = collect();
+            $totalStays           = $hotelStays->count();
+            $totalRooms           = $hotelStays->sum('no_of_rooms');
+            $uniqueBookings       = $hotelStays->pluck('booking')->filter()->unique('id');
+            $totalPilgrims        = $uniqueBookings->sum(fn($b) => $b->persons->count());
+            if ($totalPilgrims === 0 && $totalStays > 0) {
+                $totalPilgrims = $uniqueBookings->sum('no_of_pax');
+            }
         }
 
-        // Calculate KPI Statistics
-        $totalStays = $hotelStays->count();
-        $totalRooms = $hotelStays->sum('no_of_rooms');
-        
-        $allBookingIds = $hotelStays->pluck('booking_id')->unique();
-        $totalPilgrims = BookingPerson::whereIn('booking_id', $allBookingIds)->count();
-        if ($totalPilgrims === 0 && $totalStays > 0) {
-            $totalPilgrims = Booking::whereIn('id', $allBookingIds)->sum('no_of_pax');
-        }
+        // Single-pass KPI aggregate query instead of 3 full table scans
+        $next7End = Carbon::today()->addDays(7)->format('Y-m-d');
+        $kpiRow = BookingHotel::selectRaw("
+            COALESCE(SUM(CASE WHEN DATE(check_in) = ? THEN 1 ELSE 0 END), 0) as today_checkins,
+            COALESCE(SUM(CASE WHEN DATE(check_in) >= ? AND DATE(check_in) <= ? THEN 1 ELSE 0 END), 0) as upcoming_7days,
+            COALESCE(SUM(CASE WHEN DATE(check_in) <= ? AND DATE(check_out) >= ? THEN 1 ELSE 0 END), 0) as active_in_house
+        ", [$today, $today, $next7End, $today, $today])->first();
 
-        $todayCheckins = BookingHotel::whereDate('check_in', $today)->count();
-        $upcoming7Days = BookingHotel::whereDate('check_in', '>=', $today)
-            ->whereDate('check_in', '<=', Carbon::today()->addDays(7)->format('Y-m-d'))
-            ->count();
-        $activeInHouse = BookingHotel::whereDate('check_in', '<=', $today)
-            ->whereDate('check_out', '>=', $today)
-            ->count();
+        $todayCheckins = (int) ($kpiRow->today_checkins ?? 0);
+        $upcoming7Days = (int) ($kpiRow->upcoming_7days ?? 0);
+        $activeInHouse = (int) ($kpiRow->active_in_house ?? 0);
 
-        // Dropdown Data (cached for performance)
-        $allHotelOptions = \Illuminate\Support\Facades\Cache::remember('checkin_all_hotels', 180, function () {
-            $registeredHotels = Hotel::orderBy('name')->get();
-            $distinctHotelNames = BookingHotel::select('hotel_name')->distinct()->whereNotNull('hotel_name')->pluck('hotel_name');
-            return $registeredHotels->pluck('name')->merge($distinctHotelNames)->unique()->filter()->sort()->values();
-        });
-        $registeredHotels = \Illuminate\Support\Facades\Cache::remember('checkin_reg_hotels', 180, function () {
-            return Hotel::orderBy('name')->get();
-        });
-        $distinctHotelNames = \Illuminate\Support\Facades\Cache::remember('checkin_distinct_hotels', 180, function () {
-            return BookingHotel::select('hotel_name')->distinct()->whereNotNull('hotel_name')->pluck('hotel_name');
-        });
-        $packages = \Illuminate\Support\Facades\Cache::remember('checkin_packages', 300, function () {
-            return Package::latest()->get();
+        // Dropdown Data (cached with narrowed columns; skipped on export when not needed)
+        $allHotelOptions = $forExport
+            ? collect()
+            : \Illuminate\Support\Facades\Cache::remember('checkin_all_hotels_v2', 180, function () {
+                $regNames = Hotel::orderBy('name')->pluck('name');
+                $stayNames = BookingHotel::select('hotel_name')->distinct()->whereNotNull('hotel_name')->pluck('hotel_name');
+                return $regNames->merge($stayNames)->unique()->filter()->sort()->values();
+            });
+        $registeredHotels   = collect();
+        $distinctHotelNames = collect();
+        $packages = \Illuminate\Support\Facades\Cache::remember('checkin_packages_lite_v2', 300, function () {
+            return Package::select(['id', 'code', 'package_number', 'package_title', 'name', 'camp_category', 'maktab'])
+                ->latest()
+                ->get();
         });
 
         return compact(

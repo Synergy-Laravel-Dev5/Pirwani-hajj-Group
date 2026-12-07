@@ -200,12 +200,12 @@
                     <p class="text-muted mb-0 small">Official hotel check-in manifests, rooming schedules, daily arrivals, and guest allocations.</p>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
-                    <a href="{{ route('report.check-in.export-excel', request()->query()) }}" 
+                    <a href="{{ route('report.check-in.export-excel', request()->query(), false) }}" 
                        class="btn btn-success btn-sm btn-export-excel" id="btnExportExcel"
                        title="Download official hotel check-in report as Excel spreadsheet">
                         <i class="mdi mdi-file-excel me-1"></i> Download Excel
                     </a>
-                    <a href="{{ route('report.check-in.export-pdf', request()->query()) }}" 
+                    <a href="{{ route('report.check-in.export-pdf', request()->query(), false) }}" 
                        class="btn btn-danger btn-sm btn-export-pdf" id="btnExportPdf"
                        title="Download official hotel check-in report as PDF document">
                         <i class="mdi mdi-file-pdf-box me-1"></i> Download PDF
@@ -557,7 +557,8 @@
             </div>
 
             {{-- OFFICIAL MANIFEST TABLE CARD --}}
-            <div class="card shadow-sm border-0 mb-4">
+            <style id="checkinDynamicColCss"></style>
+            <div class="card shadow-sm border-0 mb-4" id="checkinTableCard">
                 <div class="card-header bg-white border-bottom py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2 no-print">
                     <div class="d-flex align-items-center gap-2 flex-wrap">
                         {{-- VIEW MODE TOGGLE BUTTONS --}}
@@ -790,235 +791,122 @@
                                         <th style="width: 65px;" class="col-action no-print">ACTION</th>
                                     </tr>
                                 </thead>
-                                <tbody>
-                                    @php $cSr = 1; @endphp
-                                    @forelse($consolidatedPilgrims as $row)
-                                        @php
-                                            $p = $row->person;
-                                            $b = $row->booking;
-                                            $campVal = $b?->camp ?: ($b?->package?->camp_category ? 'Maktab ' . $b->package->camp_category : '—');
-                                        @endphp
-                                        <tr>
-                                            <td class="text-center fw-bold text-muted col-sr">{{ $cSr++ }}</td>
-                                            
-                                            {{-- Photo Thumbnail --}}
-                                            <td class="text-center p-1 col-picture">
-                                                @if(!empty($p?->photo))
-                                                    <img src="{{ asset($p->photo) }}" alt="{{ $p->full_name }}" class="haji-photo" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
-                                                    <div class="haji-photo-placeholder" style="display: none;">
-                                                        <i class="mdi {{ strtoupper($p?->gender ?? '') === 'FEMALE' ? 'mdi-account-female text-danger' : 'mdi-account text-primary' }} fs-20"></i>
-                                                    </div>
-                                                @else
-                                                    <div class="haji-photo-placeholder">
-                                                        <i class="mdi {{ strtoupper($p?->gender ?? '') === 'FEMALE' ? 'mdi-account-female text-danger' : 'mdi-account text-primary' }} fs-20"></i>
-                                                    </div>
-                                                @endif
-                                            </td>
-
-                                            {{-- Hajj ID --}}
-                                            <td class="text-center fw-bold text-uppercase col-hajj-id" style="font-size: 14px; letter-spacing: 0.5px;">
-                                                {{ $row->hajj_id }}
-                                            </td>
-
-                                            {{-- HB Number --}}
-                                            <td class="text-center fw-bold col-hb">
-                                                @if(!empty($row->hb_number) && $row->hb_number !== '—')
-                                                    <span class="badge bg-dark text-white px-2 py-1" style="font-size: 12.5px; font-weight: 700;">{{ $row->hb_number }}</span>
-                                                @else
-                                                    —
-                                                @endif
-                                            </td>
-
-                                            {{-- Pilgrim Full Name --}}
-                                            <td style="text-align: left; padding-left: 10px;" class="col-pilgrim">
-                                                <strong class="text-dark fs-14 d-block">{{ $row->client_name }}</strong>
-                                                @if(!empty($p?->is_family_head))
-                                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-1 py-0 mt-0.5" style="font-size: 10px; font-weight: 700;">
-                                                        <i class="mdi mdi-crown text-warning me-0.5"></i>Head
-                                                    </span>
-                                                @endif
-                                            </td>
-
-                                            {{-- Gender --}}
-                                            <td class="text-center text-uppercase fw-bold col-gender {{ strtoupper($row->gender ?? '') === 'FEMALE' ? 'gender-female' : 'gender-male' }}" style="font-size: 13px;">
-                                                {{ strtoupper($row->gender ?? '—') }}
-                                            </td>
-
-                                            {{-- Passport --}}
-                                            <td class="text-center fw-bold text-uppercase col-passport" style="font-size: 13.5px; letter-spacing: 0.5px;">
-                                                {{ $row->passport }}
-                                            </td>
-
-                                            {{-- MAKKAH STAY --}}
-                                            <td style="padding-left: 10px; background-color: #fafdfc;" class="col-makkah">
-                                                @if($row->makkah)
-                                                    @php
-                                                        $mIn = $row->makkah->check_in ? \Carbon\Carbon::parse($row->makkah->check_in) : null;
-                                                        $mOut = $row->makkah->check_out ? \Carbon\Carbon::parse($row->makkah->check_out) : null;
-                                                        $mNights = ($mIn && $mOut) ? $mIn->diffInDays($mOut) : '—';
-                                                    @endphp
-                                                    <strong class="text-dark d-block fs-13 text-truncate" style="max-width: 195px;" title="{{ $row->makkah->hotel_name }}">
-                                                        {{ strtoupper($row->makkah->hotel_name) }}
-                                                    </strong>
-                                                    <div class="small text-muted mt-0.5" style="font-size: 11px;">
-                                                        <i class="mdi mdi-calendar-range me-0.5 text-success"></i>
-                                                        {{ $mIn ? $mIn->format('d M') : '—' }} &rarr; {{ $mOut ? $mOut->format('d M Y') : '—' }} ({{ $mNights }}N)
-                                                    </div>
-                                                    <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
-                                                        <span class="badge bg-dark text-white px-1.5 py-0.5" style="font-size: 10px;">{{ ucfirst($row->makkah->room_type ?: 'Room') }}</span>
-                                                        @if(!empty($row->makkah->room_number))
-                                                            <span class="badge bg-danger text-white px-1.5 py-0.5 font-monospace fw-bold" style="font-size: 10.5px;">R: {{ $row->makkah->room_number }}</span>
-                                                        @endif
-                                                    </div>
-                                                @else
-                                                    <span class="text-muted small">— Not Assigned —</span>
-                                                @endif
-                                            </td>
-
-                                            {{-- AZIZIA 1ST STAY --}}
-                                            <td style="padding-left: 10px; background-color: #fefdf5;" class="col-azizia1">
-                                                @if($row->azizia1)
-                                                    @php
-                                                        $a1In = $row->azizia1->check_in ? \Carbon\Carbon::parse($row->azizia1->check_in) : null;
-                                                        $a1Out = $row->azizia1->check_out ? \Carbon\Carbon::parse($row->azizia1->check_out) : null;
-                                                        $a1Nights = ($a1In && $a1Out) ? $a1In->diffInDays($a1Out) : '—';
-                                                    @endphp
-                                                    <div class="d-flex align-items-center gap-1 mb-0.5">
-                                                        <span class="badge bg-warning text-dark px-1.5 py-0" style="font-size: 9.5px; font-weight: 800;">1ST STAY</span>
-                                                        <strong class="text-dark fs-13 text-truncate" style="max-width: 135px;" title="{{ $row->azizia1->hotel_name }}">
-                                                             {{ strtoupper($row->azizia1->hotel_name) }}
-                                                        </strong>
-                                                    </div>
-                                                    <div class="small text-muted" style="font-size: 11px;">
-                                                        <i class="mdi mdi-calendar-range me-0.5 text-warning"></i>
-                                                        {{ $a1In ? $a1In->format('d M') : '—' }} &rarr; {{ $a1Out ? $a1Out->format('d M Y') : '—' }} ({{ $a1Nights }}N)
-                                                    </div>
-                                                    <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
-                                                        <span class="badge bg-dark text-white px-1.5 py-0.5" style="font-size: 10px;">{{ ucfirst($row->azizia1->room_type ?: 'Room') }}</span>
-                                                        @if(!empty($row->azizia1->room_number))
-                                                            <span class="badge bg-danger text-white px-1.5 py-0.5 font-monospace fw-bold" style="font-size: 10.5px;">R: {{ $row->azizia1->room_number }}</span>
-                                                        @endif
-                                                    </div>
-                                                @else
-                                                    <span class="text-muted small">—</span>
-                                                @endif
-                                            </td>
-
-                                            {{-- MINA CAMP --}}
-                                            <td class="text-center col-mina" style="background-color: #f8fafc;">
-                                                @if($row->mina)
-                                                    @php
-                                                        $mnIn = $row->mina->check_in ? \Carbon\Carbon::parse($row->mina->check_in) : null;
-                                                        $mnOut = $row->mina->check_out ? \Carbon\Carbon::parse($row->mina->check_out) : null;
-                                                        $mnNights = ($mnIn && $mnOut) ? $mnIn->diffInDays($mnOut) : '—';
-                                                    @endphp
-                                                    <span class="badge bg-dark text-white px-2 py-1 fw-bold fs-11 d-block mb-1">
-                                                        <i class="mdi mdi-tent me-0.5"></i>{{ $campVal }}
-                                                    </span>
-                                                    <small class="text-muted d-block" style="font-size: 10px;">
-                                                        {{ $mnIn ? $mnIn->format('d M') : '' }} - {{ $mnOut ? $mnOut->format('d M') : '' }} ({{ $mnNights }}N)
-                                                    </small>
-                                                @else
-                                                    <span class="text-muted small">—</span>
-                                                @endif
-                                            </td>
-
-                                            {{-- AZIZIA 2ND STAY --}}
-                                            <td style="padding-left: 10px; background-color: #fefdf5;" class="col-azizia2">
-                                                @if($row->azizia2)
-                                                    @php
-                                                        $a2In = $row->azizia2->check_in ? \Carbon\Carbon::parse($row->azizia2->check_in) : null;
-                                                        $a2Out = $row->azizia2->check_out ? \Carbon\Carbon::parse($row->azizia2->check_out) : null;
-                                                        $a2Nights = ($a2In && $a2Out) ? $a2In->diffInDays($a2Out) : '—';
-                                                    @endphp
-                                                    <div class="d-flex align-items-center gap-1 mb-0.5">
-                                                        <span class="badge bg-info text-dark px-1.5 py-0" style="font-size: 9.5px; font-weight: 800;">2ND STAY</span>
-                                                        <strong class="text-dark fs-13 text-truncate" style="max-width: 135px;" title="{{ $row->azizia2->hotel_name }}">
-                                                            {{ strtoupper($row->azizia2->hotel_name) }}
-                                                        </strong>
-                                                    </div>
-                                                    <div class="small text-muted" style="font-size: 11px;">
-                                                        <i class="mdi mdi-calendar-range me-0.5 text-info"></i>
-                                                        {{ $a2In ? $a2In->format('d M') : '—' }} &rarr; {{ $a2Out ? $a2Out->format('d M Y') : '—' }} ({{ $a2Nights }}N)
-                                                    </div>
-                                                    <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
-                                                        <span class="badge bg-dark text-white px-1.5 py-0.5" style="font-size: 10px;">{{ ucfirst($row->azizia2->room_type ?: 'Room') }}</span>
-                                                        @if(!empty($row->azizia2->room_number))
-                                                            <span class="badge bg-danger text-white px-1.5 py-0.5 font-monospace fw-bold" style="font-size: 10.5px;">R: {{ $row->azizia2->room_number }}</span>
-                                                        @endif
-                                                    </div>
-                                                @else
-                                                    <span class="text-muted small">—</span>
-                                                @endif
-                                            </td>
-
-                                            {{-- MADINAH STAY --}}
-                                            <td style="padding-left: 10px; background-color: #f8fbff;" class="col-madinah">
-                                                @if($row->madinah)
-                                                    @php
-                                                        $mdIn = $row->madinah->check_in ? \Carbon\Carbon::parse($row->madinah->check_in) : null;
-                                                        $mdOut = $row->madinah->check_out ? \Carbon\Carbon::parse($row->madinah->check_out) : null;
-                                                        $mdNights = ($mdIn && $mdOut) ? $mdIn->diffInDays($mdOut) : '—';
-                                                    @endphp
-                                                    <strong class="text-dark d-block fs-13 text-truncate" style="max-width: 195px;" title="{{ $row->madinah->hotel_name }}">
-                                                        {{ strtoupper($row->madinah->hotel_name) }}
-                                                    </strong>
-                                                    <div class="small text-muted mt-0.5" style="font-size: 11px;">
-                                                        <i class="mdi mdi-calendar-range me-0.5 text-primary"></i>
-                                                        {{ $mdIn ? $mdIn->format('d M') : '—' }} &rarr; {{ $mdOut ? $mdOut->format('d M Y') : '—' }} ({{ $mdNights }}N)
-                                                    </div>
-                                                    <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
-                                                        <span class="badge bg-dark text-white px-1.5 py-0.5" style="font-size: 10px;">{{ ucfirst($row->madinah->room_type ?: 'Room') }}</span>
-                                                        @if(!empty($row->madinah->room_number))
-                                                            <span class="badge bg-danger text-white px-1.5 py-0.5 font-monospace fw-bold" style="font-size: 10.5px;">R: {{ $row->madinah->room_number }}</span>
-                                                        @endif
-                                                    </div>
-                                                @else
-                                                    <span class="text-muted small">— Not Assigned —</span>
-                                                @endif
-                                            </td>
-
-                                            {{-- PACKAGE --}}
-                                            <td style="padding-left: 10px;" class="col-package">
-                                                @if ($b?->package)
-                                                    <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1" style="font-size: 11px;">
-                                                        {{ $b->package->package_title ?: ($b->package->name ?: 'Package #' . $b->package->id) }}
-                                                    </span>
-                                                @else
-                                                    <span class="text-muted">—</span>
-                                                @endif
-                                            </td>
-
-                                            {{-- VOUCHER --}}
-                                            <td class="text-center fw-bold col-voucher">
-                                                @if($b)
-                                                    <a href="{{ route('booking.voucher', $b->id) }}" target="_blank" class="badge bg-primary text-white text-decoration-none px-2 py-1" style="font-size: 11px;">
-                                                        {{ $b->voucher_number ?? 'UB' . str_pad($b->id, 6, '0', STR_PAD_LEFT) }}
-                                                    </a>
-                                                @else
-                                                    —
-                                                @endif
-                                            </td>
-
-                                            {{-- ACTION --}}
-                                            <td class="text-center col-action no-print">
-                                                @if($b)
-                                                    <a href="{{ route('booking.voucher', $b->id) }}" target="_blank" class="btn btn-xs btn-outline-primary py-0 px-2 fw-semibold" title="View Booking Voucher">
-                                                        <i class="mdi mdi-eye"></i>
-                                                    </a>
-                                                @endif
-                                            </td>
-                                        </tr>
-                                    @empty
-                                        <tr>
-                                            <td colspan="15" class="text-center py-5 text-muted">
-                                                <i class="mdi mdi-account-search fs-48 d-block mb-2 text-muted"></i>
-                                                <h5>No Pilgrims Found</h5>
-                                                <p>Try clearing filters or search keywords above.</p>
-                                            </td>
-                                        </tr>
-                                    @endforelse
-                                </tbody>
+<tbody>
+@php
+    $cSr = 1;
+    $voucherRouteTpl = route('booking.voucher', '__ID__', false);
+@endphp
+@forelse($consolidatedPilgrims as $row)
+@php
+    $p = $row->person;
+    $b = $row->booking;
+    $campVal = $b?->camp ?: ($b?->package?->camp_category ? 'Maktab ' . $b->package->camp_category : '—');
+    $photoUrl = $p?->web_photo_url ?? null;
+    $voucherHref = $b ? str_replace('__ID__', (string) $b->id, $voucherRouteTpl) : '#';
+@endphp
+<tr>
+<td class="text-center fw-bold text-muted col-sr">{{ $cSr++ }}</td>
+<td class="text-center p-1 col-picture">
+@if(!empty($photoUrl))
+<img src="{{ $photoUrl }}" alt="{{ $p->full_name }}" class="haji-photo" width="48" height="52" loading="lazy" decoding="async" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex';">
+<div class="haji-photo-placeholder" style="display:none;"><i class="mdi {{ strtoupper($p?->gender ?? '') === 'FEMALE' ? 'mdi-account-female text-danger' : 'mdi-account text-primary' }} fs-20"></i></div>
+@else
+<div class="haji-photo-placeholder"><i class="mdi {{ strtoupper($p?->gender ?? '') === 'FEMALE' ? 'mdi-account-female text-danger' : 'mdi-account text-primary' }} fs-20"></i></div>
+@endif
+</td>
+<td class="text-center fw-bold text-uppercase col-hajj-id" style="font-size:14px;letter-spacing:0.5px;">{{ $row->hajj_id }}</td>
+<td class="text-center fw-bold col-hb">
+@if(!empty($row->hb_number) && $row->hb_number !== '—')<span class="badge bg-dark text-white px-2 py-1" style="font-size:12.5px;font-weight:700;">{{ $row->hb_number }}</span>@else—@endif
+</td>
+<td style="text-align:left;padding-left:10px;" class="col-pilgrim">
+<strong class="text-dark fs-14 d-block">{{ $row->client_name }}</strong>
+@if(!empty($p?->is_family_head))<span class="badge bg-success-subtle text-success border border-success-subtle px-1 py-0 mt-0.5" style="font-size:10px;font-weight:700;"><i class="mdi mdi-crown text-warning me-0.5"></i>Head</span>@endif
+</td>
+<td class="text-center text-uppercase fw-bold col-gender {{ strtoupper($row->gender ?? '') === 'FEMALE' ? 'gender-female' : 'gender-male' }}" style="font-size:13px;">{{ strtoupper($row->gender ?? '—') }}</td>
+<td class="text-center fw-bold text-uppercase col-passport" style="font-size:13.5px;letter-spacing:0.5px;">{{ $row->passport }}</td>
+<td style="padding-left:10px;background-color:#fafdfc;" class="col-makkah">
+@if($row->makkah)
+@php
+    $mIn = $row->makkah->check_in ? \Carbon\Carbon::parse($row->makkah->check_in) : null;
+    $mOut = $row->makkah->check_out ? \Carbon\Carbon::parse($row->makkah->check_out) : null;
+    $mNights = ($mIn && $mOut) ? $mIn->diffInDays($mOut) : '—';
+@endphp
+<strong class="text-dark d-block fs-13 text-truncate" style="max-width:195px;" title="{{ $row->makkah->hotel_name }}">{{ strtoupper($row->makkah->hotel_name) }}</strong>
+<div class="small text-muted mt-0.5" style="font-size:11px;"><i class="mdi mdi-calendar-range me-0.5 text-success"></i>{{ $mIn ? $mIn->format('d M') : '—' }} &rarr; {{ $mOut ? $mOut->format('d M Y') : '—' }} ({{ $mNights }}N)</div>
+<div class="d-flex align-items-center gap-1 mt-1 flex-wrap"><span class="badge bg-dark text-white px-1.5 py-0.5" style="font-size:10px;">{{ ucfirst($row->makkah->room_type ?: 'Room') }}</span>@if(!empty($row->makkah->room_number))<span class="badge bg-danger text-white px-1.5 py-0.5 font-monospace fw-bold" style="font-size:10.5px;">R: {{ $row->makkah->room_number }}</span>@endif</div>
+@else
+<span class="text-muted small">— Not Assigned —</span>
+@endif
+</td>
+<td style="padding-left:10px;background-color:#fefdf5;" class="col-azizia1">
+@if($row->azizia1)
+@php
+    $a1In = $row->azizia1->check_in ? \Carbon\Carbon::parse($row->azizia1->check_in) : null;
+    $a1Out = $row->azizia1->check_out ? \Carbon\Carbon::parse($row->azizia1->check_out) : null;
+    $a1Nights = ($a1In && $a1Out) ? $a1In->diffInDays($a1Out) : '—';
+@endphp
+<div class="d-flex align-items-center gap-1 mb-0.5"><span class="badge bg-warning text-dark px-1.5 py-0" style="font-size:9.5px;font-weight:800;">1ST STAY</span><strong class="text-dark fs-13 text-truncate" style="max-width:135px;" title="{{ $row->azizia1->hotel_name }}">{{ strtoupper($row->azizia1->hotel_name) }}</strong></div>
+<div class="small text-muted" style="font-size:11px;"><i class="mdi mdi-calendar-range me-0.5 text-warning"></i>{{ $a1In ? $a1In->format('d M') : '—' }} &rarr; {{ $a1Out ? $a1Out->format('d M Y') : '—' }} ({{ $a1Nights }}N)</div>
+<div class="d-flex align-items-center gap-1 mt-1 flex-wrap"><span class="badge bg-dark text-white px-1.5 py-0.5" style="font-size:10px;">{{ ucfirst($row->azizia1->room_type ?: 'Room') }}</span>@if(!empty($row->azizia1->room_number))<span class="badge bg-danger text-white px-1.5 py-0.5 font-monospace fw-bold" style="font-size:10.5px;">R: {{ $row->azizia1->room_number }}</span>@endif</div>
+@else
+<span class="text-muted small">—</span>
+@endif
+</td>
+<td class="text-center col-mina" style="background-color:#f8fafc;">
+@if($row->mina)
+@php
+    $mnIn = $row->mina->check_in ? \Carbon\Carbon::parse($row->mina->check_in) : null;
+    $mnOut = $row->mina->check_out ? \Carbon\Carbon::parse($row->mina->check_out) : null;
+    $mnNights = ($mnIn && $mnOut) ? $mnIn->diffInDays($mnOut) : '—';
+@endphp
+<span class="badge bg-dark text-white px-2 py-1 fw-bold fs-11 d-block mb-1"><i class="mdi mdi-tent me-0.5"></i>{{ $campVal }}</span>
+<small class="text-muted d-block" style="font-size:10px;">{{ $mnIn ? $mnIn->format('d M') : '' }} - {{ $mnOut ? $mnOut->format('d M') : '' }} ({{ $mnNights }}N)</small>
+@else
+<span class="text-muted small">—</span>
+@endif
+</td>
+<td style="padding-left:10px;background-color:#fefdf5;" class="col-azizia2">
+@if($row->azizia2)
+@php
+    $a2In = $row->azizia2->check_in ? \Carbon\Carbon::parse($row->azizia2->check_in) : null;
+    $a2Out = $row->azizia2->check_out ? \Carbon\Carbon::parse($row->azizia2->check_out) : null;
+    $a2Nights = ($a2In && $a2Out) ? $a2In->diffInDays($a2Out) : '—';
+@endphp
+<div class="d-flex align-items-center gap-1 mb-0.5"><span class="badge bg-info text-dark px-1.5 py-0" style="font-size:9.5px;font-weight:800;">2ND STAY</span><strong class="text-dark fs-13 text-truncate" style="max-width:135px;" title="{{ $row->azizia2->hotel_name }}">{{ strtoupper($row->azizia2->hotel_name) }}</strong></div>
+<div class="small text-muted" style="font-size:11px;"><i class="mdi mdi-calendar-range me-0.5 text-info"></i>{{ $a2In ? $a2In->format('d M') : '—' }} &rarr; {{ $a2Out ? $a2Out->format('d M Y') : '—' }} ({{ $a2Nights }}N)</div>
+<div class="d-flex align-items-center gap-1 mt-1 flex-wrap"><span class="badge bg-dark text-white px-1.5 py-0.5" style="font-size:10px;">{{ ucfirst($row->azizia2->room_type ?: 'Room') }}</span>@if(!empty($row->azizia2->room_number))<span class="badge bg-danger text-white px-1.5 py-0.5 font-monospace fw-bold" style="font-size:10.5px;">R: {{ $row->azizia2->room_number }}</span>@endif</div>
+@else
+<span class="text-muted small">—</span>
+@endif
+</td>
+<td style="padding-left:10px;background-color:#f8fbff;" class="col-madinah">
+@if($row->madinah)
+@php
+    $mdIn = $row->madinah->check_in ? \Carbon\Carbon::parse($row->madinah->check_in) : null;
+    $mdOut = $row->madinah->check_out ? \Carbon\Carbon::parse($row->madinah->check_out) : null;
+    $mdNights = ($mdIn && $mdOut) ? $mdIn->diffInDays($mdOut) : '—';
+@endphp
+<strong class="text-dark d-block fs-13 text-truncate" style="max-width:195px;" title="{{ $row->madinah->hotel_name }}">{{ strtoupper($row->madinah->hotel_name) }}</strong>
+<div class="small text-muted mt-0.5" style="font-size:11px;"><i class="mdi mdi-calendar-range me-0.5 text-primary"></i>{{ $mdIn ? $mdIn->format('d M') : '—' }} &rarr; {{ $mdOut ? $mdOut->format('d M Y') : '—' }} ({{ $mdNights }}N)</div>
+<div class="d-flex align-items-center gap-1 mt-1 flex-wrap"><span class="badge bg-dark text-white px-1.5 py-0.5" style="font-size:10px;">{{ ucfirst($row->madinah->room_type ?: 'Room') }}</span>@if(!empty($row->madinah->room_number))<span class="badge bg-danger text-white px-1.5 py-0.5 font-monospace fw-bold" style="font-size:10.5px;">R: {{ $row->madinah->room_number }}</span>@endif</div>
+@else
+<span class="text-muted small">— Not Assigned —</span>
+@endif
+</td>
+<td style="padding-left:10px;" class="col-package">
+@if($b?->package)<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1" style="font-size:11px;">{{ $b->package->package_title ?: ($b->package->name ?: 'Package #' . $b->package->id) }}</span>@else<span class="text-muted">—</span>@endif
+</td>
+<td class="text-center fw-bold col-voucher">
+@if($b)<a href="{{ $voucherHref }}" target="_blank" class="badge bg-primary text-white text-decoration-none px-2 py-1" style="font-size:11px;">{{ $b->voucher_number ?? 'UB' . str_pad($b->id, 6, '0', STR_PAD_LEFT) }}</a>@else—@endif
+</td>
+<td class="text-center col-action no-print">
+@if($b)<a href="{{ $voucherHref }}" target="_blank" class="btn btn-xs btn-outline-primary py-0 px-2 fw-semibold" title="View Booking Voucher"><i class="mdi mdi-eye"></i></a>@endif
+</td>
+</tr>
+@empty
+<tr><td colspan="15" class="text-center py-5 text-muted"><i class="mdi mdi-account-search fs-48 d-block mb-2 text-muted"></i><h5>No Pilgrims Found</h5><p>Try clearing filters or search keywords above.</p></td></tr>
+@endforelse
+</tbody>
                             </table>
                         </div>
                     </div>
@@ -1057,347 +945,135 @@
                                     <th style="width: 80px;" class="col-action no-print">ACTION</th>
                                 </tr>
                             </thead>
-                            <tbody>
-                                @php $globalSr = 1; @endphp
-                                @forelse ($hotelStays as $idx => $stay)
-                                    @php
-                                        $booking = $stay->booking;
-                                        $persons = $booking ? $booking->persons : collect([]);
-                                        $totalPax = $persons->count();
-                                        $rowspan = max(1, $totalPax);
+<tbody>
+@php
+    $globalSr = 1;
+    $voucherRouteTpl = route('booking.voucher', '__ID__', false);
+@endphp
+@forelse ($hotelStays as $idx => $stay)
+@php
+    $booking = $stay->booking;
+    $persons = $booking ? $booking->persons : collect([]);
+    $totalPax = $persons->count();
+    $rowspan = max(1, $totalPax);
+    $voucherHref = $booking ? str_replace('__ID__', (string) $booking->id, $voucherRouteTpl) : '#';
 
-                                        $checkIn = $stay->check_in ? \Carbon\Carbon::parse($stay->check_in) : null;
-                                        $checkOut = $stay->check_out ? \Carbon\Carbon::parse($stay->check_out) : null;
-                                        $nights = ($checkIn && $checkOut) ? $checkIn->diffInDays($checkOut) : '—';
+    $checkIn = $stay->check_in ? \Carbon\Carbon::parse($stay->check_in) : null;
+    $checkOut = $stay->check_out ? \Carbon\Carbon::parse($stay->check_out) : null;
+    $nights = ($checkIn && $checkOut) ? $checkIn->diffInDays($checkOut) : '—';
 
-                                        // Status
-                                        $statusText = 'Scheduled';
-                                        $statusBadge = 'bg-secondary text-white';
-                                        if ($checkIn) {
-                                            if ($checkIn->isToday()) {
-                                                $statusText = 'Checking In';
-                                                $statusBadge = 'bg-danger text-white animate-pulse';
-                                            } elseif ($checkIn->isTomorrow()) {
-                                                $statusText = 'Tomorrow';
-                                                $statusBadge = 'bg-warning text-dark';
-                                            } elseif ($checkIn->isFuture()) {
-                                                $statusText = 'Upcoming';
-                                                $statusBadge = 'bg-info text-white';
-                                            } elseif ($checkOut && $checkOut->isPast()) {
-                                                $statusText = 'Checked Out';
-                                                $statusBadge = 'bg-light text-muted border';
-                                            } elseif ($checkIn->isPast() && ($checkOut ? $checkOut->isFuture() || $checkOut->isToday() : true)) {
-                                                $statusText = 'In-House';
-                                                $statusBadge = 'bg-success text-white';
-                                            }
-                                        }
+    $statusText = 'Scheduled';
+    $statusBadge = 'bg-secondary text-white';
+    if ($checkIn) {
+        if ($checkIn->isToday()) {
+            $statusText = 'Checking In';
+            $statusBadge = 'bg-danger text-white animate-pulse';
+        } elseif ($checkIn->isTomorrow()) {
+            $statusText = 'Tomorrow';
+            $statusBadge = 'bg-warning text-dark';
+        } elseif ($checkIn->isFuture()) {
+            $statusText = 'Upcoming';
+            $statusBadge = 'bg-info text-white';
+        } elseif ($checkOut && $checkOut->isPast()) {
+            $statusText = 'Checked Out';
+            $statusBadge = 'bg-light text-muted border';
+        } elseif ($checkIn->isPast() && ($checkOut ? $checkOut->isFuture() || $checkOut->isToday() : true)) {
+            $statusText = 'In-House';
+            $statusBadge = 'bg-success text-white';
+        }
+    }
 
-                                        $campVal = $booking?->camp ?: ($booking?->package?->camp_category ? 'Maktab ' . $booking->package->camp_category : null);
+    $campVal = $booking?->camp ?: ($booking?->package?->camp_category ? 'Maktab ' . $booking->package->camp_category : null);
+    $loc = strtolower(trim($stay->location ?? ''));
+    $locBadgeClass = match($loc) {
+        'makkah'  => 'bg-success text-white',
+        'madinah' => 'bg-info text-dark',
+        'azizia'  => 'bg-warning text-dark',
+        'mina'    => 'bg-dark text-white',
+        'jeddah'  => 'bg-primary text-white',
+        default   => 'bg-secondary text-white',
+    };
+@endphp
 
-                                        $loc = strtolower(trim($stay->location ?? ''));
-                                        $locBadgeClass = match($loc) {
-                                            'makkah'  => 'bg-success text-white',
-                                            'madinah' => 'bg-info text-dark',
-                                            'azizia'  => 'bg-warning text-dark',
-                                            'mina'    => 'bg-dark text-white',
-                                            'jeddah'  => 'bg-primary text-white',
-                                            default   => 'bg-secondary text-white',
-                                        };
-                                    @endphp
-
-                                    @if($totalPax === 0)
-                                        {{-- Row without specific persons --}}
-                                        <tr class="room-divider-row">
-                                            <td class="text-center fw-bold text-muted col-sr">{{ $globalSr++ }}</td>
-                                            <td class="text-center col-picture">—</td>
-                                            <td class="text-center col-hajj-id">—</td>
-                                            <td class="text-center col-hb">—</td>
-                                            <td style="padding-left: 10px;" class="col-pilgrim">
-                                                <strong class="text-dark fs-14">{{ $booking?->client?->name ?? 'Direct Pilgrim' }}</strong>
-                                            </td>
-                                            <td class="text-center text-muted col-given-name col-hidden">—</td>
-                                            <td class="text-center text-muted col-surname col-hidden">—</td>
-                                            <td class="text-center text-muted col-father-name col-hidden">—</td>
-                                            <td class="text-center col-gender">—</td>
-                                            <td class="text-center fw-bold col-passport">{{ $booking?->passport_number ?: '—' }}</td>
-                                            <td class="text-center text-muted col-passport-doi col-hidden">—</td>
-                                            <td class="text-center text-muted col-passport-exp col-hidden">—</td>
-
-                                            {{-- Hotel & Location --}}
-                                            <td style="padding-left: 10px;" class="col-hotel">
-                                                <strong class="text-dark d-block fs-14">{{ strtoupper($stay->hotel_name ?: 'Hotel Not Specified') }}</strong>
-                                                <span class="badge {{ $locBadgeClass }} px-2 py-0 mt-1" style="font-size: 10.5px;">{{ strtoupper($stay->location ?: 'Location') }}</span>
-                                                @if(strtolower($stay->location ?? '') === 'azizia' && !empty($stay->azizia_phase_label))
-                                                    <span class="badge {{ $stay->azizia_phase_badge ?? 'bg-warning text-dark' }} px-2 py-0.5 mt-1 d-block text-truncate" style="font-size: 10px; font-weight: 700; max-width: 170px;">
-                                                        <i class="mdi mdi-ray-start-arrow me-0.5"></i>{{ $stay->azizia_phase_label }}
-                                                    </span>
-                                                @endif
-                                            </td>
-
-                                            {{-- Room Details --}}
-                                            <td class="text-center col-room">
-                                                <span class="badge bg-dark text-white px-2 py-1" style="font-size: 11px;">{{ ucfirst($stay->room_type ?: 'Standard') }}</span>
-                                                <div class="small text-muted mt-1">{{ $stay->no_of_rooms ?: 1 }} Room(s)</div>
-                                            </td>
-
-                                            {{-- Room No --}}
-                                            <td class="text-center fw-bold col-room-no">
-                                                @if(!empty($stay->room_number))
-                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 fs-12">{{ $stay->room_number }}</span>
-                                                @else
-                                                    <span class="text-muted">—</span>
-                                                @endif
-                                            </td>
-
-                                            {{-- Check-In --}}
-                                            <td class="text-center col-checkin">
-                                                <div class="fw-bold text-dark">{{ $checkIn ? $checkIn->format('d M Y') : '—' }}</div>
-                                                <small class="text-muted">{{ $checkIn ? $checkIn->format('l') : '' }}</small>
-                                            </td>
-
-                                            {{-- Check-Out --}}
-                                            <td class="text-center col-checkout">
-                                                <div class="fw-bold text-dark">{{ $checkOut ? $checkOut->format('d M Y') : '—' }}</div>
-                                                <small class="text-muted">{{ $checkOut ? $checkOut->format('l') : '' }}</small>
-                                            </td>
-
-                                            {{-- Nights --}}
-                                            <td class="text-center col-nights">
-                                                <span class="badge bg-light text-dark border px-2 py-1 fw-bold fs-12">{{ $nights }} N</span>
-                                            </td>
-
-                                            {{-- Maktab --}}
-                                            <td class="text-center col-maktab">
-                                                @if($campVal)
-                                                    <span class="badge bg-warning text-dark px-2 py-0.5 fw-bold" style="font-size: 11px;">
-                                                        <i class="mdi mdi-tent me-0.5"></i>{{ $campVal }}
-                                                    </span>
-                                                @else
-                                                    <span class="text-muted">—</span>
-                                                @endif
-                                            </td>
-
-                                            {{-- Package --}}
-                                            <td style="padding-left: 10px;" class="col-package">
-                                                @if ($booking?->package)
-                                                    <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1" style="font-size: 11px;">
-                                                        {{ $booking->package->package_title ?: ($booking->package->name ?: 'Package #' . $booking->package->id) }}
-                                                    </span>
-                                                @else
-                                                    <span class="text-muted">—</span>
-                                                @endif
-                                            </td>
-
-                                            {{-- Voucher # --}}
-                                            <td class="text-center fw-bold col-voucher">
-                                                <a href="{{ route('booking.voucher', $booking->id ?? 0) }}" target="_blank" class="badge bg-primary text-white text-decoration-none px-2 py-1" style="font-size: 11px;">
-                                                    {{ $booking->voucher_number ?? 'UB' . str_pad($booking->id ?? 0, 6, '0', STR_PAD_LEFT) }}
-                                                </a>
-                                            </td>
-
-                                            {{-- Client / Group --}}
-                                            <td style="padding-left: 10px;" class="col-client col-hidden text-truncate" style="max-width: 140px;" title="{{ $booking?->client?->name ?? ($booking?->company?->company_name ?? '—') }}">
-                                                <span class="fw-semibold text-dark">{{ $booking?->client?->name ?? ($booking?->company?->company_name ?? '—') }}</span>
-                                            </td>
-
-                                            {{-- Status --}}
-                                            <td class="text-center col-status">
-                                                <span class="badge {{ $statusBadge }} px-2 py-1" style="font-size: 11px;">{{ $statusText }}</span>
-                                            </td>
-
-                                            {{-- Action --}}
-                                            <td class="text-center col-action no-print">
-                                                @if($booking)
-                                                    <a href="{{ route('booking.voucher', $booking->id) }}" target="_blank" class="btn btn-xs btn-outline-primary py-0 px-2 fw-semibold" title="View Booking Voucher">
-                                                        <i class="mdi mdi-eye"></i>
-                                                    </a>
-                                                @endif
-                                            </td>
-                                        </tr>
-                                    @else
-                                        {{-- Multiple Pilgrims Loop --}}
-                                        @foreach($persons as $oIdx => $person)
-                                            <tr class="{{ $oIdx === 0 ? 'room-divider-row' : '' }}">
-                                                <td class="text-center fw-bold text-muted col-sr">{{ $globalSr++ }}</td>
-
-                                                {{-- Photo Thumbnail --}}
-                                                <td class="text-center p-1 col-picture">
-                                                    @if(!empty($person->photo))
-                                                        <img src="{{ asset($person->photo) }}" alt="{{ $person->full_name }}" class="haji-photo" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
-                                                        <div class="haji-photo-placeholder" style="display: none;">
-                                                            <i class="mdi {{ strtoupper($person->gender ?? '') === 'FEMALE' ? 'mdi-account-female text-danger' : 'mdi-account text-primary' }} fs-20"></i>
-                                                        </div>
-                                                    @else
-                                                        <div class="haji-photo-placeholder">
-                                                            <i class="mdi {{ strtoupper($person->gender ?? '') === 'FEMALE' ? 'mdi-account-female text-danger' : 'mdi-account text-primary' }} fs-20"></i>
-                                                        </div>
-                                                    @endif
-                                                </td>
-
-                                                {{-- Hajj ID --}}
-                                                <td class="text-center fw-bold text-uppercase col-hajj-id" style="font-size: 14px; letter-spacing: 0.5px;">
-                                                    {{ !empty($person->hajj_id) ? $person->hajj_id : '—' }}
-                                                </td>
-
-                                                {{-- HB Number --}}
-                                                <td class="text-center fw-bold col-hb">
-                                                    @if(!empty($person->hb_number))
-                                                        <span class="badge bg-dark text-white px-2 py-1" style="font-size: 12.5px; font-weight: 700;">{{ $person->hb_number }}</span>
-                                                    @else
-                                                        —
-                                                    @endif
-                                                </td>
-
-                                                {{-- Pilgrim Full Name --}}
-                                                <td style="text-align: left; padding-left: 10px;" class="col-pilgrim">
-                                                    <span class="d-inline-block fw-bold text-dark" style="font-size: 14.5px; letter-spacing: 0.2px;">
-                                                        {{ $person->full_name }}
-                                                    </span>
-                                                    @if(!empty($person->is_family_head))
-                                                        <span class="badge bg-success-subtle text-success border border-success-subtle px-1 py-0 ms-1" style="font-size: 10.5px; font-weight: 700;">
-                                                            <i class="mdi mdi-crown text-warning me-0.5"></i>Head
-                                                        </span>
-                                                    @endif
-                                                </td>
-
-                                                {{-- Extra / Toggleable columns --}}
-                                                <td style="text-align: left; padding-left: 10px;" class="col-given-name col-hidden fw-semibold text-muted text-uppercase">
-                                                    {{ $person->given_name ?? '—' }}
-                                                </td>
-                                                <td style="text-align: left; padding-left: 10px;" class="col-surname col-hidden fw-semibold text-muted text-uppercase">
-                                                    {{ $person->surname ?? '—' }}
-                                                </td>
-                                                <td style="text-align: left; padding-left: 10px;" class="col-father-name col-hidden fw-semibold text-muted text-uppercase">
-                                                    {{ $person->father_name ?? ($person->husband_or_father_name ?? '—') }}
-                                                </td>
-
-                                                {{-- Gender --}}
-                                                <td class="text-center {{ strtoupper($person->gender ?? '') === 'FEMALE' ? 'gender-female' : 'gender-male' }} text-uppercase col-gender" style="font-size: 13.5px;">
-                                                    {{ strtoupper($person->gender ?? '—') }}
-                                                </td>
-
-                                                {{-- Passport --}}
-                                                <td class="text-center fw-bold text-uppercase col-passport" style="font-size: 14px; letter-spacing: 0.5px;">
-                                                    {{ $person->passport_number ?: '—' }}
-                                                </td>
-
-                                                <td class="text-center col-passport-doi col-hidden small">
-                                                    {{ !empty($person->date_of_issue) ? date('d/m/Y', strtotime($person->date_of_issue)) : '—' }}
-                                                </td>
-                                                <td class="text-center col-passport-exp col-hidden small">
-                                                    {{ !empty($person->passport_expiry_date) ? date('d/m/Y', strtotime($person->passport_expiry_date)) : '—' }}
-                                                </td>
-
-                                                {{-- Shared Stay Columns with Rowspan --}}
-                                                @if($oIdx === 0)
-                                                    {{-- Hotel & Location --}}
-                                                    <td rowspan="{{ $rowspan }}" style="padding-left: 10px;" class="col-hotel">
-                                                        <strong class="text-dark d-block fs-14">{{ strtoupper($stay->hotel_name ?: 'Hotel Not Specified') }}</strong>
-                                                        <span class="badge {{ $locBadgeClass }} px-2 py-0.5 mt-1" style="font-size: 11px; font-weight: 700;">
-                                                            {{ strtoupper($stay->location ?: 'Location') }}
-                                                        </span>
-                                                        @if(strtolower($stay->location ?? '') === 'azizia' && !empty($stay->azizia_phase_label))
-                                                            <span class="badge {{ $stay->azizia_phase_badge ?? 'bg-warning text-dark' }} px-2 py-0.5 mt-1 d-block text-truncate" style="font-size: 10px; font-weight: 700; max-width: 170px;">
-                                                                <i class="mdi mdi-ray-start-arrow me-0.5"></i>{{ $stay->azizia_phase_label }}
-                                                            </span>
-                                                        @endif
-                                                    </td>
-
-                                                    {{-- Room Details --}}
-                                                    <td rowspan="{{ $rowspan }}" class="text-center col-room">
-                                                        <span class="badge bg-dark text-white px-2 py-1" style="font-size: 11.5px; font-weight: 700;">
-                                                            {{ ucfirst($stay->room_type ?: 'Standard') }}
-                                                        </span>
-                                                        <div class="small text-muted mt-1 fw-semibold">{{ $stay->no_of_rooms ?: 1 }} Room(s)</div>
-                                                    </td>
-
-                                                    {{-- Room No --}}
-                                                    <td rowspan="{{ $rowspan }}" class="text-center fw-bold col-room-no">
-                                                        @if(!empty($stay->room_number))
-                                                            <span class="badge bg-danger text-white px-2 py-1 fs-13 font-monospace fw-bold">{{ $stay->room_number }}</span>
-                                                        @else
-                                                            <span class="text-muted">—</span>
-                                                        @endif
-                                                    </td>
-
-                                                    {{-- Check-In --}}
-                                                    <td rowspan="{{ $rowspan }}" class="text-center col-checkin">
-                                                        <div class="fw-bold text-dark" style="font-size: 13.5px;">{{ $checkIn ? $checkIn->format('d M Y') : '—' }}</div>
-                                                        <small class="text-muted fw-semibold">{{ $checkIn ? $checkIn->format('l') : '' }}</small>
-                                                    </td>
-
-                                                    {{-- Check-Out --}}
-                                                    <td rowspan="{{ $rowspan }}" class="text-center col-checkout">
-                                                        <div class="fw-bold text-dark" style="font-size: 13.5px;">{{ $checkOut ? $checkOut->format('d M Y') : '—' }}</div>
-                                                        <small class="text-muted fw-semibold">{{ $checkOut ? $checkOut->format('l') : '' }}</small>
-                                                    </td>
-
-                                                    {{-- Nights --}}
-                                                    <td rowspan="{{ $rowspan }}" class="text-center col-nights">
-                                                        <span class="badge bg-light text-dark border px-2 py-1 fw-bold fs-12">{{ $nights }} N</span>
-                                                    </td>
-
-                                                    {{-- Maktab --}}
-                                                    <td rowspan="{{ $rowspan }}" class="text-center col-maktab">
-                                                        @if($campVal)
-                                                            <span class="badge bg-warning text-dark px-2 py-1 fw-bold" style="font-size: 11.5px;">
-                                                                <i class="mdi mdi-tent me-0.5"></i>{{ $campVal }}
-                                                            </span>
-                                                        @else
-                                                            <span class="text-muted">—</span>
-                                                        @endif
-                                                    </td>
-
-                                                    {{-- Package --}}
-                                                    <td rowspan="{{ $rowspan }}" style="padding-left: 10px;" class="col-package">
-                                                        @if ($booking?->package)
-                                                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1 fw-bold" style="font-size: 11px;">
-                                                                {{ $booking->package->package_title ?: ($booking->package->name ?: 'Package #' . $booking->package->id) }}
-                                                            </span>
-                                                        @else
-                                                            <span class="text-muted">—</span>
-                                                        @endif
-                                                    </td>
-
-                                                    {{-- Voucher # --}}
-                                                    <td rowspan="{{ $rowspan }}" class="text-center fw-bold col-voucher">
-                                                        <a href="{{ route('booking.voucher', $booking->id ?? 0) }}" target="_blank" class="badge bg-primary text-white text-decoration-none px-2 py-1 font-monospace" style="font-size: 11.5px;">
-                                                            {{ $booking->voucher_number ?? 'UB' . str_pad($booking->id ?? 0, 6, '0', STR_PAD_LEFT) }}
-                                                        </a>
-                                                    </td>
-
-                                                    {{-- Client / Group --}}
-                                                    <td rowspan="{{ $rowspan }}" style="padding-left: 10px;" class="col-client col-hidden text-truncate" style="max-width: 140px;" title="{{ $booking?->client?->name ?? ($booking?->company?->company_name ?? '—') }}">
-                                                        <span class="fw-semibold text-dark">{{ $booking?->client?->name ?? ($booking?->company?->company_name ?? '—') }}</span>
-                                                    </td>
-
-                                                    {{-- Status --}}
-                                                    <td rowspan="{{ $rowspan }}" class="text-center col-status">
-                                                        <span class="badge {{ $statusBadge }} px-2 py-1 fw-bold" style="font-size: 11px;">{{ $statusText }}</span>
-                                                    </td>
-
-                                                    {{-- Action --}}
-                                                    <td rowspan="{{ $rowspan }}" class="text-center col-action no-print">
-                                                        @if($booking)
-                                                            <a href="{{ route('booking.voucher', $booking->id) }}" target="_blank" class="btn btn-xs btn-outline-primary py-0 px-2 fw-semibold" title="View Booking Voucher">
-                                                                <i class="mdi mdi-eye"></i>
-                                                            </a>
-                                                        @endif
-                                                    </td>
-                                                @endif
-                                            </tr>
-                                        @endforeach
-                                    @endif
-                                @empty
-                                    <tr>
-                                        <td colspan="24" class="text-center py-5 text-muted">
-                                            <i class="mdi mdi-hotel fs-48 d-block mb-2 text-muted"></i>
-                                            <h5>No Check-In Records Found</h5>
-                                            <p>Try clearing filters or date ranges above to view all records.</p>
-                                        </td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
+@if($totalPax === 0)
+<tr class="room-divider-row">
+<td class="text-center fw-bold text-muted col-sr">{{ $globalSr++ }}</td>
+<td class="text-center col-picture">—</td>
+<td class="text-center col-hajj-id">—</td>
+<td class="text-center col-hb">—</td>
+<td style="padding-left:10px;" class="col-pilgrim"><strong class="text-dark fs-14">{{ $booking?->client?->name ?? 'Direct Pilgrim' }}</strong></td>
+<td class="text-center text-muted col-given-name col-hidden">—</td>
+<td class="text-center text-muted col-surname col-hidden">—</td>
+<td class="text-center text-muted col-father-name col-hidden">—</td>
+<td class="text-center col-gender">—</td>
+<td class="text-center fw-bold col-passport">{{ $booking?->passport_number ?: '—' }}</td>
+<td class="text-center text-muted col-passport-doi col-hidden">—</td>
+<td class="text-center text-muted col-passport-exp col-hidden">—</td>
+<td style="padding-left:10px;" class="col-hotel">
+<strong class="text-dark d-block fs-14">{{ strtoupper($stay->hotel_name ?: 'Hotel Not Specified') }}</strong>
+<span class="badge {{ $locBadgeClass }} px-2 py-0 mt-1" style="font-size:10.5px;">{{ strtoupper($stay->location ?: 'Location') }}</span>
+@if($loc === 'azizia' && !empty($stay->azizia_phase_label))<span class="badge {{ $stay->azizia_phase_badge ?? 'bg-warning text-dark' }} px-2 py-0.5 mt-1 d-block text-truncate" style="font-size:10px;font-weight:700;max-width:170px;"><i class="mdi mdi-ray-start-arrow me-0.5"></i>{{ $stay->azizia_phase_label }}</span>@endif
+</td>
+<td class="text-center col-room"><span class="badge bg-dark text-white px-2 py-1" style="font-size:11px;">{{ ucfirst($stay->room_type ?: 'Standard') }}</span><div class="small text-muted mt-1">{{ $stay->no_of_rooms ?: 1 }} Room(s)</div></td>
+<td class="text-center fw-bold col-room-no">@if(!empty($stay->room_number))<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 fs-12">{{ $stay->room_number }}</span>@else<span class="text-muted">—</span>@endif</td>
+<td class="text-center col-checkin"><div class="fw-bold text-dark">{{ $checkIn ? $checkIn->format('d M Y') : '—' }}</div><small class="text-muted">{{ $checkIn ? $checkIn->format('l') : '' }}</small></td>
+<td class="text-center col-checkout"><div class="fw-bold text-dark">{{ $checkOut ? $checkOut->format('d M Y') : '—' }}</div><small class="text-muted">{{ $checkOut ? $checkOut->format('l') : '' }}</small></td>
+<td class="text-center col-nights"><span class="badge bg-light text-dark border px-2 py-1 fw-bold fs-12">{{ $nights }} N</span></td>
+<td class="text-center col-maktab">@if($campVal)<span class="badge bg-warning text-dark px-2 py-0.5 fw-bold" style="font-size:11px;"><i class="mdi mdi-tent me-0.5"></i>{{ $campVal }}</span>@else<span class="text-muted">—</span>@endif</td>
+<td style="padding-left:10px;" class="col-package">@if($booking?->package)<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1" style="font-size:11px;">{{ $booking->package->package_title ?: ($booking->package->name ?: 'Package #' . $booking->package->id) }}</span>@else<span class="text-muted">—</span>@endif</td>
+<td class="text-center fw-bold col-voucher">@if($booking)<a href="{{ $voucherHref }}" target="_blank" class="badge bg-primary text-white text-decoration-none px-2 py-1" style="font-size:11px;">{{ $booking->voucher_number ?? 'UB' . str_pad($booking->id, 6, '0', STR_PAD_LEFT) }}</a>@else—@endif</td>
+<td style="padding-left:10px;max-width:140px;" class="col-client col-hidden text-truncate" title="{{ $booking?->client?->name ?? ($booking?->company?->company_name ?? '—') }}"><span class="fw-semibold text-dark">{{ $booking?->client?->name ?? ($booking?->company?->company_name ?? '—') }}</span></td>
+<td class="text-center col-status"><span class="badge {{ $statusBadge }} px-2 py-1" style="font-size:11px;">{{ $statusText }}</span></td>
+<td class="text-center col-action no-print">@if($booking)<a href="{{ $voucherHref }}" target="_blank" class="btn btn-xs btn-outline-primary py-0 px-2 fw-semibold" title="View Booking Voucher"><i class="mdi mdi-eye"></i></a>@endif</td>
+</tr>
+@else
+@foreach($persons as $oIdx => $person)
+@php $photoUrl = $person->web_photo_url ?? null; @endphp
+<tr class="{{ $oIdx === 0 ? 'room-divider-row' : '' }}">
+<td class="text-center fw-bold text-muted col-sr">{{ $globalSr++ }}</td>
+<td class="text-center p-1 col-picture">
+@if(!empty($photoUrl))
+<img src="{{ $photoUrl }}" alt="{{ $person->full_name }}" class="haji-photo" width="48" height="52" loading="lazy" decoding="async" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex';">
+<div class="haji-photo-placeholder" style="display:none;"><i class="mdi {{ strtoupper($person->gender ?? '') === 'FEMALE' ? 'mdi-account-female text-danger' : 'mdi-account text-primary' }} fs-20"></i></div>
+@else
+<div class="haji-photo-placeholder"><i class="mdi {{ strtoupper($person->gender ?? '') === 'FEMALE' ? 'mdi-account-female text-danger' : 'mdi-account text-primary' }} fs-20"></i></div>
+@endif
+</td>
+<td class="text-center fw-bold text-uppercase col-hajj-id" style="font-size:14px;letter-spacing:0.5px;">{{ !empty($person->hajj_id) ? $person->hajj_id : '—' }}</td>
+<td class="text-center fw-bold col-hb">@if(!empty($person->hb_number))<span class="badge bg-dark text-white px-2 py-1" style="font-size:12.5px;font-weight:700;">{{ $person->hb_number }}</span>@else—@endif</td>
+<td style="text-align:left;padding-left:10px;" class="col-pilgrim"><span class="d-inline-block fw-bold text-dark" style="font-size:14.5px;letter-spacing:0.2px;">{{ $person->full_name }}</span>@if(!empty($person->is_family_head))<span class="badge bg-success-subtle text-success border border-success-subtle px-1 py-0 ms-1" style="font-size:10.5px;font-weight:700;"><i class="mdi mdi-crown text-warning me-0.5"></i>Head</span>@endif</td>
+<td style="text-align:left;padding-left:10px;" class="col-given-name col-hidden fw-semibold text-muted text-uppercase">{{ $person->given_name ?? '—' }}</td>
+<td style="text-align:left;padding-left:10px;" class="col-surname col-hidden fw-semibold text-muted text-uppercase">{{ $person->surname ?? '—' }}</td>
+<td style="text-align:left;padding-left:10px;" class="col-father-name col-hidden fw-semibold text-muted text-uppercase">{{ $person->father_name ?? ($person->husband_or_father_name ?? '—') }}</td>
+<td class="text-center {{ strtoupper($person->gender ?? '') === 'FEMALE' ? 'gender-female' : 'gender-male' }} text-uppercase col-gender" style="font-size:13.5px;">{{ strtoupper($person->gender ?? '—') }}</td>
+<td class="text-center fw-bold text-uppercase col-passport" style="font-size:14px;letter-spacing:0.5px;">{{ $person->passport_number ?: '—' }}</td>
+<td class="text-center col-passport-doi col-hidden small">{{ !empty($person->date_of_issue) ? date('d/m/Y', strtotime($person->date_of_issue)) : '—' }}</td>
+<td class="text-center col-passport-exp col-hidden small">{{ !empty($person->passport_expiry_date) ? date('d/m/Y', strtotime($person->passport_expiry_date)) : '—' }}</td>
+@if($oIdx === 0)
+<td rowspan="{{ $rowspan }}" style="padding-left:10px;" class="col-hotel">
+<strong class="text-dark d-block fs-14">{{ strtoupper($stay->hotel_name ?: 'Hotel Not Specified') }}</strong>
+<span class="badge {{ $locBadgeClass }} px-2 py-0.5 mt-1" style="font-size:11px;font-weight:700;">{{ strtoupper($stay->location ?: 'Location') }}</span>
+@if($loc === 'azizia' && !empty($stay->azizia_phase_label))<span class="badge {{ $stay->azizia_phase_badge ?? 'bg-warning text-dark' }} px-2 py-0.5 mt-1 d-block text-truncate" style="font-size:10px;font-weight:700;max-width:170px;"><i class="mdi mdi-ray-start-arrow me-0.5"></i>{{ $stay->azizia_phase_label }}</span>@endif
+</td>
+<td rowspan="{{ $rowspan }}" class="text-center col-room"><span class="badge bg-dark text-white px-2 py-1" style="font-size:11.5px;font-weight:700;">{{ ucfirst($stay->room_type ?: 'Standard') }}</span><div class="small text-muted mt-1 fw-semibold">{{ $stay->no_of_rooms ?: 1 }} Room(s)</div></td>
+<td rowspan="{{ $rowspan }}" class="text-center fw-bold col-room-no">@if(!empty($stay->room_number))<span class="badge bg-danger text-white px-2 py-1 fs-13 font-monospace fw-bold">{{ $stay->room_number }}</span>@else<span class="text-muted">—</span>@endif</td>
+<td rowspan="{{ $rowspan }}" class="text-center col-checkin"><div class="fw-bold text-dark" style="font-size:13.5px;">{{ $checkIn ? $checkIn->format('d M Y') : '—' }}</div><small class="text-muted fw-semibold">{{ $checkIn ? $checkIn->format('l') : '' }}</small></td>
+<td rowspan="{{ $rowspan }}" class="text-center col-checkout"><div class="fw-bold text-dark" style="font-size:13.5px;">{{ $checkOut ? $checkOut->format('d M Y') : '—' }}</div><small class="text-muted fw-semibold">{{ $checkOut ? $checkOut->format('l') : '' }}</small></td>
+<td rowspan="{{ $rowspan }}" class="text-center col-nights"><span class="badge bg-light text-dark border px-2 py-1 fw-bold fs-12">{{ $nights }} N</span></td>
+<td rowspan="{{ $rowspan }}" class="text-center col-maktab">@if($campVal)<span class="badge bg-warning text-dark px-2 py-1 fw-bold" style="font-size:11.5px;"><i class="mdi mdi-tent me-0.5"></i>{{ $campVal }}</span>@else<span class="text-muted">—</span>@endif</td>
+<td rowspan="{{ $rowspan }}" style="padding-left:10px;" class="col-package">@if($booking?->package)<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1 fw-bold" style="font-size:11px;">{{ $booking->package->package_title ?: ($booking->package->name ?: 'Package #' . $booking->package->id) }}</span>@else<span class="text-muted">—</span>@endif</td>
+<td rowspan="{{ $rowspan }}" class="text-center fw-bold col-voucher">@if($booking)<a href="{{ $voucherHref }}" target="_blank" class="badge bg-primary text-white text-decoration-none px-2 py-1 font-monospace" style="font-size:11.5px;">{{ $booking->voucher_number ?? 'UB' . str_pad($booking->id, 6, '0', STR_PAD_LEFT) }}</a>@else—@endif</td>
+<td rowspan="{{ $rowspan }}" style="padding-left:10px;max-width:140px;" class="col-client col-hidden text-truncate" title="{{ $booking?->client?->name ?? ($booking?->company?->company_name ?? '—') }}"><span class="fw-semibold text-dark">{{ $booking?->client?->name ?? ($booking?->company?->company_name ?? '—') }}</span></td>
+<td rowspan="{{ $rowspan }}" class="text-center col-status"><span class="badge {{ $statusBadge }} px-2 py-1 fw-bold" style="font-size:11px;">{{ $statusText }}</span></td>
+<td rowspan="{{ $rowspan }}" class="text-center col-action no-print">@if($booking)<a href="{{ $voucherHref }}" target="_blank" class="btn btn-xs btn-outline-primary py-0 px-2 fw-semibold" title="View Booking Voucher"><i class="mdi mdi-eye"></i></a>@endif</td>
+@endif
+</tr>
+@endforeach
+@endif
+@empty
+<tr><td colspan="24" class="text-center py-5 text-muted"><i class="mdi mdi-hotel fs-48 d-block mb-2 text-muted"></i><h5>No Check-In Records Found</h5><p>Try clearing filters or date ranges above to view all records.</p></td></tr>
+@endforelse
+</tbody>
                         </table>
                     </div>
                 </div>
@@ -1416,13 +1092,20 @@
         const viewMode = '{{ $viewMode ?? "consolidated" }}';
         const storageKey = 'checkin_report_columns_' + viewMode + '_v2';
         const defaultHiddenCols = viewMode === 'consolidated' ? [] : ['given-name', 'surname', 'father-name', 'passport-doi', 'passport-exp', 'client'];
+        const colStyleEl = document.getElementById('checkinDynamicColCss');
 
-        function applyColumnVisibility(colName, isVisible) {
-            const cells = document.querySelectorAll('.col-' + colName);
-            cells.forEach(el => {
-                if (isVisible) el.classList.remove('col-hidden');
-                else el.classList.add('col-hidden');
+        function syncColumnVisibilityCss() {
+            if (!colStyleEl) return;
+            const rules = [];
+            checkboxes.forEach(cb => {
+                const col = cb.getAttribute('data-col');
+                if (cb.checked) {
+                    rules.push(`#checkinTableCard .col-${col}.col-hidden:not(.no-print) { display: table-cell !important; }`);
+                } else {
+                    rules.push(`#checkinTableCard .col-${col} { display: none !important; }`);
+                }
             });
+            colStyleEl.textContent = rules.join('\n');
         }
 
         function loadSavedColumnState() {
@@ -1450,7 +1133,7 @@
 
             document.querySelectorAll('a[href*="export-pdf"], .btn-export-pdf, #btnExportPdf').forEach(btn => {
                 try {
-                    const url = new URL(btn.href, window.location.href);
+                    const url = new URL(btn.getAttribute('href') || btn.href, window.location.href);
                     url.searchParams.set('columns', colStr);
                     btn.href = url.href;
                 } catch(e) {}
@@ -1458,21 +1141,93 @@
 
             document.querySelectorAll('a[href*="export-excel"], .btn-export-excel, #btnExportExcel').forEach(btn => {
                 try {
-                    const url = new URL(btn.href, window.location.href);
+                    const url = new URL(btn.getAttribute('href') || btn.href, window.location.href);
                     url.searchParams.set('columns', colStr);
                     btn.href = url.href;
                 } catch(e) {}
             });
         }
 
-        document.querySelectorAll('a[href*="export-pdf"], .btn-export-pdf, #btnExportPdf, a[href*="export-excel"], .btn-export-excel, #btnExportExcel').forEach(btn => {
-            btn.addEventListener('click', function() {
-                try {
-                    const colStr = getActiveColumnsString();
-                    const url = new URL(this.href, window.location.href);
-                    url.searchParams.set('columns', colStr);
-                    this.href = url.href;
-                } catch(e) {}
+        async function triggerCheckInExportDownload(btn, isPdf) {
+            if (btn.dataset.downloading === '1') {
+                return;
+            }
+            btn.dataset.downloading = '1';
+
+            const origHtml = btn.innerHTML;
+            btn.classList.add('disabled');
+            btn.setAttribute('aria-disabled', 'true');
+            btn.innerHTML = isPdf
+                ? '<i class="mdi mdi-loading mdi-spin me-1"></i> Generating PDF...'
+                : '<i class="mdi mdi-loading mdi-spin me-1"></i> Generating Excel...';
+
+            try {
+                const colStr = getActiveColumnsString();
+                const url = new URL(btn.getAttribute('href') || btn.href, window.location.href);
+                url.searchParams.set('columns', colStr);
+
+                const response = await fetch(url.href, {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                });
+
+                const contentType = response.headers.get('Content-Type') || '';
+                const disposition = response.headers.get('Content-Disposition') || '';
+
+                if (!response.ok || (contentType.includes('text/html') && !disposition)) {
+                    throw new Error('Export failed with HTTP ' + response.status);
+                }
+
+                let filename = isPdf ? 'Official_Hotel_Check_In_Manifest.pdf' : 'Official_Hotel_Check_In_Manifest.xlsx';
+                const utf8Match = disposition.match(/filename\*\s*=\s*UTF-8''([^;]+)/i);
+                const basicMatch = disposition.match(/filename\s*=\s*"?([^";]+)"?/i);
+                if (utf8Match && utf8Match[1]) {
+                    filename = decodeURIComponent(utf8Match[1].trim());
+                } else if (basicMatch && basicMatch[1]) {
+                    filename = basicMatch[1].trim();
+                }
+
+                const blob = await response.blob();
+                if (!blob || blob.size === 0) {
+                    throw new Error('Generated export file was empty.');
+                }
+
+                const blobUrl = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = blobUrl;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => window.URL.revokeObjectURL(blobUrl), 10000);
+            } catch (err) {
+                console.error('Check-In report export error:', err);
+                const msg = (err && err.message) ? err.message : 'Unable to download export file.';
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({ icon: 'error', title: 'Download Failed', text: msg });
+                } else {
+                    alert('Download Failed: ' + msg);
+                }
+            } finally {
+                btn.dataset.downloading = '0';
+                btn.innerHTML = origHtml;
+                btn.classList.remove('disabled');
+                btn.removeAttribute('aria-disabled');
+            }
+        }
+
+        document.querySelectorAll('a[href*="export-pdf"], .btn-export-pdf, #btnExportPdf').forEach(btn => {
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                triggerCheckInExportDownload(this, true);
+            });
+        });
+
+        document.querySelectorAll('a[href*="export-excel"], .btn-export-excel, #btnExportExcel').forEach(btn => {
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                triggerCheckInExportDownload(this, false);
             });
         });
 
@@ -1497,21 +1252,20 @@
             saveColumnState(state);
         }
 
-        // Apply state
         checkboxes.forEach(cb => {
             const col = cb.getAttribute('data-col');
             const isChecked = state[col] !== undefined ? state[col] : !defaultHiddenCols.includes(col);
             cb.checked = isChecked;
-            applyColumnVisibility(col, isChecked);
 
             cb.addEventListener('change', function () {
                 const colName = this.getAttribute('data-col');
                 const checked = this.checked;
-                applyColumnVisibility(colName, checked);
+                syncColumnVisibilityCss();
                 state[colName] = checked;
                 saveColumnState(state);
             });
         });
+        syncColumnVisibilityCss();
         updateExportLinksWithColumns();
 
         // Reset Columns button
@@ -1521,12 +1275,12 @@
                 const col = cb.getAttribute('data-col');
                 const defaultVisible = !defaultHiddenCols.includes(col);
                 cb.checked = defaultVisible;
-                applyColumnVisibility(col, defaultVisible);
             });
             const freshState = {};
             checkboxes.forEach(cb => {
                 freshState[cb.getAttribute('data-col')] = cb.checked;
             });
+            syncColumnVisibilityCss();
             saveColumnState(freshState);
         });
 
