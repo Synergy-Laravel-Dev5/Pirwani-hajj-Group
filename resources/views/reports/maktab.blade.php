@@ -668,7 +668,7 @@
                                                 <td class="text-center col-picture">
                                                     @if ($pPhotoUrl)
                                                         <a href="{{ $pPhotoUrl }}" target="_blank" title="View Full Photo">
-                                                            <img src="{{ $pPhotoUrl }}" alt="" class="haji-photo"
+                                                            <img src="{{ $pPhotoUrl }}" alt="" class="haji-photo" loading="lazy" decoding="async"
                                                                  onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
                                                             <div class="haji-photo-placeholder" style="display:none;">
                                                                 {{ strtoupper(substr($p->full_name ?: 'P', 0, 1)) }}

@@ -200,6 +200,21 @@
                             </a>
                         </li>
 
+                        @can('hotel_sale_view')
+                        <li class="{{ request()->routeIs('hotel-sale-payments.*') ? 'menuitem-active' : '' }}">
+                            <a href="{{ route('hotel-sale-payments.index') }}">
+                                <i data-feather="credit-card"></i>
+                                <span>Hotel Sale Payments</span>
+                            </a>
+                        </li>
+                        <li class="{{ request()->routeIs('hotel-sales.party-ledger') ? 'menuitem-active' : '' }}">
+                            <a href="{{ route('hotel-sales.party-ledger') }}">
+                                <i data-feather="book-open"></i>
+                                <span>Party-Wise Ledger</span>
+                            </a>
+                        </li>
+                        @endcan
+
                         @can('room_inventory_view')
                         <li class="{{ request()->routeIs('room-inventory.*') ? 'menuitem-active' : '' }}">
                             <a href="{{ route('room-inventory.index') }}">
@@ -272,13 +287,13 @@
                                         </a>
                                     </li>
                                     @endcan
-                                    @can('lead_create')
+                                    {{-- @can('lead_create')
                                     <li>
                                         <a class="tp-link" href="{{ route('lead.create') }}">
                                             Add Lead
                                         </a>
                                     </li>
-                                    @endcan
+                                    @endcan --}}
                                 </ul>
                             </div>
                         </li>
@@ -465,7 +480,7 @@
                         <li>
                             <a href="{{ route('transport.bus-assignment') }}">
                                 <i data-feather="truck"></i>
-                                <span>Bus Assignment & Manifest</span>
+                                <span>Bus Assignment</span>
                             </a>
                         </li>
                         @endcan

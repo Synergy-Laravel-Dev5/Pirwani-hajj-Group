@@ -9,6 +9,7 @@ use App\Models\Company;
 use App\Models\Supplier;
 use App\Models\Client;
 use App\Models\HotelClient;
+use App\Models\HotelSalePayment;
 use App\Models\RoomType;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -54,7 +55,8 @@ class HotelSaleController extends Controller
                   ->orWhere('reservation_title', 'like', "%{$s}%")
                   ->orWhereHas('hotelClient', function ($hc) use ($s) {
                       $hc->where('name', 'like', "%{$s}%")
-                         ->orWhere('phone', 'like', "%{$s}%");
+                         ->orWhere('company_name', 'like', "%{$s}%")
+                         ->orWhere('contact', 'like', "%{$s}%");
                   })
                   ->orWhereHas('client', function ($c) use ($s) {
                       $c->where('name', 'like', "%{$s}%");
@@ -523,5 +525,248 @@ class HotelSaleController extends Controller
         return redirect()
             ->route('hotel-sales.index')
             ->with('success', 'Hotel sale reservation invoice deleted successfully.');
+    }
+
+    /**
+     * Party-Wise Ledger for Hotel Clients (Filter first, then full ledger for selected client).
+     */
+    public function partyLedger(Request $request)
+    {
+        $this->authorize('hotel_sale_view');
+
+        $hotelClients = HotelClient::where('status', 'active')->orderBy('name')->get();
+        $hasSelection = $request->filled('hotel_client_id') || $request->filled('party_key');
+
+        if (!$hasSelection) {
+            return view('hotel_sales.party_ledger', [
+                'hasSelection'  => false,
+                'hotelClients'  => $hotelClients,
+                'selectedParty' => null,
+            ]);
+        }
+
+        $selectedParty = $this->buildPartyLedgerData($request);
+
+        return view('hotel_sales.party_ledger', [
+            'hasSelection'  => true,
+            'hotelClients'  => $hotelClients,
+            'selectedParty' => $selectedParty,
+        ]);
+    }
+
+    /**
+     * Download Party-Wise Ledger as PDF for the selected Hotel Client / Party.
+     */
+    public function partyLedgerPdf(Request $request)
+    {
+        $this->authorize('hotel_sale_view');
+
+        if (!$request->filled('hotel_client_id') && !$request->filled('party_key')) {
+            return redirect()->route('hotel-sales.party-ledger')
+                ->with('error', 'Please select a Hotel Client first to export PDF.');
+        }
+
+        $selectedParty = $this->buildPartyLedgerData($request);
+
+        $logoPath = public_path('assets/images/PIRWANI PNG FILE.png');
+        $logoBase64 = '';
+        if (file_exists($logoPath)) {
+            $logoBase64 = 'data:image/png;base64,' . base64_encode(file_get_contents($logoPath));
+        }
+
+        $pdf = Pdf::loadView('hotel_sales.party_ledger_pdf', [
+            'selectedParty' => $selectedParty,
+            'logoBase64'    => $logoBase64,
+            'fromDate'      => $request->from_date,
+            'toDate'        => $request->to_date,
+        ]);
+        $pdf->setPaper('A4', 'portrait');
+        $pdf->setOption('isHtml5ParserEnabled', true);
+        $pdf->setOption('isRemoteEnabled', true);
+        $pdf->setOption('defaultFont', 'DejaVu Sans');
+
+        $safeName = preg_replace('/[^A-Za-z0-9\-_]+/', '-', $selectedParty->party_name);
+        return $pdf->download('Hotel-Ledger-' . trim($safeName, '-') . '.pdf');
+    }
+
+    /**
+     * Build chronological ledger data for a single selected Hotel Client / Party.
+     */
+    private function buildPartyLedgerData(Request $request): object
+    {
+        $query = HotelSale::with(['supplier', 'company', 'client', 'hotelClient', 'items.hotel', 'payments'])
+            ->orderBy('invoice_date', 'asc')
+            ->orderBy('id', 'asc');
+
+        $selectedClient = null;
+        if ($request->filled('hotel_client_id')) {
+            $selectedClient = HotelClient::findOrFail($request->hotel_client_id);
+            $query->where('hotel_client_id', $selectedClient->id);
+        } elseif ($request->filled('party_key')) {
+            [$type, $id] = array_pad(explode(':', $request->party_key, 2), 2, null);
+            if ($type === 'hotel_client' && $id) {
+                $selectedClient = HotelClient::findOrFail($id);
+                $query->where('sale_for', 'hotel_client')->where('hotel_client_id', $id);
+            } elseif ($type === 'supplier' && $id) {
+                $query->where('sale_for', 'supplier')->where('supplier_id', $id);
+            } elseif ($type === 'company' && $id) {
+                $query->where('sale_for', 'company')->where('company_id', $id);
+            } elseif ($type === 'client' && $id) {
+                $query->where('sale_for', 'client')->where('client_id', $id);
+            } elseif ($type === 'custom' && $id !== null) {
+                $query->where('customer_name', $id);
+            }
+        }
+
+        // Calculate Opening Balance before from_date if date filter is active
+        $openingBalance = 0.0;
+        if ($request->filled('from_date')) {
+            $beforeSalesQuery = HotelSale::with('payments')->whereDate('invoice_date', '<', $request->from_date);
+            if ($selectedClient) {
+                $beforeSalesQuery->where('hotel_client_id', $selectedClient->id);
+            } elseif ($request->filled('party_key')) {
+                [$type, $id] = array_pad(explode(':', $request->party_key, 2), 2, null);
+                if ($type === 'hotel_client' && $id) {
+                    $beforeSalesQuery->where('sale_for', 'hotel_client')->where('hotel_client_id', $id);
+                } elseif ($type === 'supplier' && $id) {
+                    $beforeSalesQuery->where('sale_for', 'supplier')->where('supplier_id', $id);
+                } elseif ($type === 'company' && $id) {
+                    $beforeSalesQuery->where('sale_for', 'company')->where('company_id', $id);
+                } elseif ($type === 'client' && $id) {
+                    $beforeSalesQuery->where('sale_for', 'client')->where('client_id', $id);
+                } elseif ($type === 'custom' && $id !== null) {
+                    $beforeSalesQuery->where('customer_name', $id);
+                }
+            }
+            $beforeSales = $beforeSalesQuery->get();
+            $beforeDebit = (float) $beforeSales->sum('total_amount');
+            $beforeDirectCredit = (float) $beforeSales->sum(fn($s) => max(0.0, (float) $s->till_received - (float) $s->payments->sum('amount_sar')));
+            $beforePmtCredit = $selectedClient
+                ? (float) HotelSalePayment::where('hotel_client_id', $selectedClient->id)->whereDate('payment_date', '<', $request->from_date)->sum('amount_sar')
+                : 0.0;
+            $openingBalance = $beforeDebit - ($beforeDirectCredit + $beforePmtCredit);
+        }
+
+        if ($request->filled('from_date')) {
+            $query->whereDate('invoice_date', '>=', $request->from_date);
+        }
+
+        if ($request->filled('to_date')) {
+            $query->whereDate('invoice_date', '<=', $request->to_date);
+        }
+
+        $sales = $query->get();
+
+        $payments = collect();
+        if ($selectedClient) {
+            $paymentsQuery = HotelSalePayment::with('hotelSale')
+                ->where('hotel_client_id', $selectedClient->id)
+                ->orderBy('payment_date', 'asc')
+                ->orderBy('id', 'asc');
+
+            if ($request->filled('from_date')) {
+                $paymentsQuery->whereDate('payment_date', '>=', $request->from_date);
+            }
+            if ($request->filled('to_date')) {
+                $paymentsQuery->whereDate('payment_date', '<=', $request->to_date);
+            }
+            $payments = $paymentsQuery->get();
+        }
+
+        $rawEntries = collect();
+
+        foreach ($sales as $sale) {
+            $rawEntries->push((object) [
+                'sort_date' => optional($sale->invoice_date)->format('Y-m-d') ?? '0000-00-00',
+                'sort_type' => 1,
+                'sort_id'   => $sale->id,
+                'kind'      => 'invoice',
+                'date'      => optional($sale->invoice_date)->format('d M, Y') ?? '—',
+                'ref'       => $sale->invoice_number,
+                'sale'      => $sale,
+                'payment'   => null,
+                'debit'     => (float) $sale->total_amount,
+                'credit'    => 0.0,
+            ]);
+
+            $linkedPaymentsSum = (float) $sale->payments->sum('amount_sar');
+            $directReceipt = max(0.0, (float) $sale->till_received - $linkedPaymentsSum);
+            if ($directReceipt > 0) {
+                $rawEntries->push((object) [
+                    'sort_date' => optional($sale->invoice_date)->format('Y-m-d') ?? '0000-00-00',
+                    'sort_type' => 2,
+                    'sort_id'   => $sale->id,
+                    'kind'      => 'direct_receipt',
+                    'date'      => optional($sale->invoice_date)->format('d M, Y') ?? '—',
+                    'ref'       => $sale->invoice_number,
+                    'sale'      => $sale,
+                    'payment'   => null,
+                    'debit'     => 0.0,
+                    'credit'    => $directReceipt,
+                ]);
+            }
+        }
+
+        foreach ($payments as $pmt) {
+            $rawEntries->push((object) [
+                'sort_date' => optional($pmt->payment_date)->format('Y-m-d') ?? '0000-00-00',
+                'sort_type' => 3,
+                'sort_id'   => $pmt->id,
+                'kind'      => 'payment',
+                'date'      => optional($pmt->payment_date)->format('d M, Y') ?? '—',
+                'ref'       => $pmt->voucher_no,
+                'sale'      => $pmt->hotelSale,
+                'payment'   => $pmt,
+                'debit'     => 0.0,
+                'credit'    => (float) $pmt->amount_sar,
+            ]);
+        }
+
+        $sortedEntries = $rawEntries->sortBy([
+            ['sort_date', 'asc'],
+            ['sort_type', 'asc'],
+            ['sort_id', 'asc'],
+        ])->values();
+
+        $running = $openingBalance;
+        $ledgerRows = $sortedEntries->map(function ($entry) use (&$running) {
+            $running += ($entry->debit - $entry->credit);
+            $entry->running_balance = $running;
+            return $entry;
+        })->values();
+
+        $totalInvoiced = (float) $ledgerRows->sum('debit');
+        $totalReceived = (float) $ledgerRows->sum('credit');
+        $totalBalance  = $openingBalance + $totalInvoiced - $totalReceived;
+
+        $firstSale = $sales->first();
+        $partyName = $selectedClient
+            ? $selectedClient->display_name
+            : ($firstSale?->customer_name ?: 'Selected Party');
+        $partyContact = $selectedClient
+            ? $selectedClient->contact
+            : ($firstSale?->contact ?: null);
+        $typeLabel = $selectedClient
+            ? 'Hotel Client'
+            : match ($firstSale?->sale_for) {
+                'supplier' => 'Supplier',
+                'company'  => 'Agent / Company',
+                'client'   => 'Direct Client',
+                default    => 'Party',
+            };
+
+        return (object) [
+            'hotel_client_id'   => $selectedClient?->id,
+            'party_name'        => $partyName,
+            'type_label'        => $typeLabel,
+            'contact'           => $partyContact,
+            'opening_balance'   => $openingBalance,
+            'invoices_count'    => $sales->count(),
+            'payments_count'    => $payments->count(),
+            'total_amount'      => $totalInvoiced,
+            'till_received'     => $totalReceived,
+            'balance_remaining' => $totalBalance,
+            'ledger_rows'       => $ledgerRows,
+        ];
     }
 }

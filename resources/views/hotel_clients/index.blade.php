@@ -187,6 +187,10 @@
                                         </td>
                                         <td class="text-center">
                                             <div class="d-flex justify-content-center gap-1">
+                                                <a href="{{ route('hotel-sales.party-ledger', ['hotel_client_id' => $client->id]) }}"
+                                                    class="btn btn-soft-info btn-sm px-2" title="View Party Ledger">
+                                                    <i class="mdi mdi-book-open-variant"></i>
+                                                </a>
                                                 <button type="button" class="btn btn-soft-primary btn-sm px-2 edit-client-btn"
                                                     data-id="{{ $client->id }}"
                                                     data-company="{{ $client->company_name }}"
@@ -224,7 +228,7 @@
                 @if($clients->hasPages())
                     <div class="card-footer bg-white border-0 py-2">
                         <div class="d-flex justify-content-end">
-                            {{ $clients->links() }}
+                            {{ $clients->links('pagination::bootstrap-5') }}
                         </div>
                     </div>
                 @endif

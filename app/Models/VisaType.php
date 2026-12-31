@@ -11,6 +11,7 @@ class VisaType extends Model
         'visa_country_id',
         'visa_name',
         'b2b_rate_pkr',
+        'b2c_rate_pkr',
         'visa_fee_usd',
         'process_time',
         'notes',
@@ -19,6 +20,7 @@ class VisaType extends Model
 
     protected $casts = [
         'b2b_rate_pkr' => 'float',
+        'b2c_rate_pkr' => 'float',
         'visa_fee_usd' => 'float',
         'requirements' => 'array',
     ];

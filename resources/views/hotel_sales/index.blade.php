@@ -136,7 +136,7 @@
                                     <option value="">-- All Hotel Clients --</option>
                                     @foreach($hotelClients as $hc)
                                         <option value="{{ $hc->id }}" {{ request('hotel_client_id') == $hc->id ? 'selected' : '' }}>
-                                            {{ $hc->name }}{{ $hc->phone ? ' (' . $hc->phone . ')' : '' }}
+                                            {{ $hc->display_name }}{{ $hc->contact ? ' (' . $hc->contact . ')' : '' }}
                                         </option>
                                     @endforeach
                                 </select>

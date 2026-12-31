@@ -51,6 +51,11 @@ class HotelSale extends Model
         return $this->belongsTo(Booking::class, 'booking_id');
     }
 
+    public function payments()
+    {
+        return $this->hasMany(HotelSalePayment::class, 'hotel_sale_id');
+    }
+
     /**
      * Generate next sequential invoice number like INV-HR-2027-0001
      */

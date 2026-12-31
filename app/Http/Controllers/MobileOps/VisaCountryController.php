@@ -52,6 +52,7 @@ class VisaCountryController extends Controller
             'types'             => 'required|array|min:1',
             'types.*.visa_name' => 'required|string|max:150',
             'types.*.b2b_rate'  => 'required|numeric|min:0',
+            'types.*.b2c_rate'  => 'nullable|numeric|min:0',
             'types.*.visa_fee'  => 'required|numeric|min:0',
             'types.*.process_time' => 'nullable|string|max:100',
             'types.*.notes'     => 'nullable|string',
@@ -93,6 +94,7 @@ class VisaCountryController extends Controller
                     'visa_country_id' => $country->id,
                     'visa_name'       => $typeData['visa_name'],
                     'b2b_rate_pkr'    => $typeData['b2b_rate'] ?? 0,
+                    'b2c_rate_pkr'    => $typeData['b2c_rate'] ?? 0,
                     'visa_fee_usd'    => $typeData['visa_fee'] ?? 0,
                     'process_time'    => $typeData['process_time'] ?? null,
                     'notes'           => $typeData['notes'] ?? null,
@@ -126,6 +128,7 @@ class VisaCountryController extends Controller
             'types'             => 'required|array|min:1',
             'types.*.visa_name' => 'required|string|max:150',
             'types.*.b2b_rate'  => 'required|numeric|min:0',
+            'types.*.b2c_rate'  => 'nullable|numeric|min:0',
             'types.*.visa_fee'  => 'required|numeric|min:0',
         ]);
 
@@ -175,6 +178,7 @@ class VisaCountryController extends Controller
                     'visa_country_id' => $country->id,
                     'visa_name'       => $typeData['visa_name'],
                     'b2b_rate_pkr'    => $typeData['b2b_rate'] ?? 0,
+                    'b2c_rate_pkr'    => $typeData['b2c_rate'] ?? 0,
                     'visa_fee_usd'    => $typeData['visa_fee'] ?? 0,
                     'process_time'    => $typeData['process_time'] ?? null,
                     'notes'           => $typeData['notes'] ?? null,

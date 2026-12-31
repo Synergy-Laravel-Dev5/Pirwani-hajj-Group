@@ -19,6 +19,11 @@ class HotelClient extends Model
         return $this->hasMany(HotelSale::class, 'hotel_client_id');
     }
 
+    public function payments()
+    {
+        return $this->hasMany(HotelSalePayment::class, 'hotel_client_id');
+    }
+
     public function getDisplayNameAttribute(): string
     {
         if (!empty($this->company_name) && !empty($this->name)) {

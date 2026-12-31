@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\HotelSalePaymentController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\UserController;
@@ -208,6 +209,8 @@ Route::middleware('auth')->group(function () {
             ->prefix('hotel-sales')
             ->group(function () {
                 Route::get('/',            'index')->name('hotel-sales.index');
+                Route::get('party-ledger', 'partyLedger')->name('hotel-sales.party-ledger');
+                Route::get('party-ledger/pdf', 'partyLedgerPdf')->name('hotel-sales.party-ledger.pdf');
                 Route::get('create',       'create')->name('hotel-sales.create');
                 Route::post('store',       'store')->name('hotel-sales.store');
                 Route::get('show/{id}',    'show')->name('hotel-sales.show');
@@ -215,6 +218,16 @@ Route::middleware('auth')->group(function () {
                 Route::get('edit/{id}',    'edit')->name('hotel-sales.edit');
                 Route::put('update/{id}',  'update')->name('hotel-sales.update');
                 Route::delete('delete/{id}', 'destroy')->name('hotel-sales.delete');
+            });
+
+        Route::controller(HotelSalePaymentController::class)
+            ->prefix('hotel-sale-payments')
+            ->group(function () {
+                Route::get('/',                       'index')->name('hotel-sale-payments.index');
+                Route::get('create',                  'create')->name('hotel-sale-payments.create');
+                Route::post('store',                  'store')->name('hotel-sale-payments.store');
+                Route::get('client-balance/{id}',     'getClientBalance')->name('hotel-sale-payments.client-balance');
+                Route::delete('delete/{id}',          'destroy')->name('hotel-sale-payments.delete');
             });
 
         Route::controller(HotelClientController::class)

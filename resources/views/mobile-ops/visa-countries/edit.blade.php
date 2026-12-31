@@ -124,15 +124,20 @@
                             <div class="col-md-3">
                                 <label class="form-label fw-semibold">Visa Name <span class="text-danger">*</span></label>
                                 <input type="text" name="types[{{ $index }}][visa_name]" class="form-control"
-                                    placeholder="e.g. 30 Days Tourist Visa" value="{{ $type->visa_name }}" required>
+                                    placeholder="e.g. Visit Visa" value="{{ $type->visa_name }}" required>
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-2">
                                 <label class="form-label fw-semibold">B2B Rate (PKR) <span
                                         class="text-danger">*</span></label>
                                 <input type="number" step="0.01" name="types[{{ $index }}][b2b_rate]"
                                     class="form-control" placeholder="15000" value="{{ $type->b2b_rate_pkr }}" required>
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-2">
+                                <label class="form-label fw-semibold">B2C Rate (PKR)</label>
+                                <input type="number" step="0.01" name="types[{{ $index }}][b2c_rate]"
+                                    class="form-control" placeholder="18000" value="{{ $type->b2c_rate_pkr }}">
+                            </div>
+                            <div class="col-md-2">
                                 <label class="form-label fw-semibold">Visa Fee (USD) <span
                                         class="text-danger">*</span></label>
                                 <input type="number" step="0.01" name="types[{{ $index }}][visa_fee]"
@@ -317,13 +322,17 @@
                     <div class="row g-3 mb-3">
                         <div class="col-md-3">
                             <label class="form-label fw-semibold">Visa Name <span class="text-danger">*</span></label>
-                            <input type="text" name="types[${typeIndex}][visa_name]" class="form-control" placeholder="e.g. 60 Days Multiple Entry" required>
+                            <input type="text" name="types[${typeIndex}][visa_name]" class="form-control" placeholder="e.g. Visit Visa" value="Visit Visa" required>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-2">
                             <label class="form-label fw-semibold">B2B Rate (PKR) <span class="text-danger">*</span></label>
                             <input type="number" step="0.01" name="types[${typeIndex}][b2b_rate]" class="form-control" placeholder="0" required>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-2">
+                            <label class="form-label fw-semibold">B2C Rate (PKR)</label>
+                            <input type="number" step="0.01" name="types[${typeIndex}][b2c_rate]" class="form-control" placeholder="0">
+                        </div>
+                        <div class="col-md-2">
                             <label class="form-label fw-semibold">Visa Fee (USD) <span class="text-danger">*</span></label>
                             <input type="number" step="0.01" name="types[${typeIndex}][visa_fee]" class="form-control" placeholder="0" required>
                         </div>
