@@ -242,7 +242,8 @@ class BookingController extends Controller
                             }
                         }
 
-                        unset($personData['existing_photo'], $personData['existing_passport_image'], $personData['father_name']);
+                        $personData['father_name'] = !empty($person['father_name']) ? trim($person['father_name']) : null;
+                        unset($personData['existing_photo'], $personData['existing_passport_image']);
                         $booking->persons()->create($personData);
                     }
                 }

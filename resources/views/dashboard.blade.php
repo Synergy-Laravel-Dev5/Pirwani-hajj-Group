@@ -104,6 +104,10 @@
 
         /* ── Stat Cards ── */
         .stat-card {
+            display: block;
+            text-decoration: none;
+            color: inherit;
+            cursor: pointer;
             background: #fff;
             border-radius: 16px;
             border: 1px solid var(--border);
@@ -501,7 +505,7 @@
 
                     {{-- Total Users --}}
                     <div class="col-6 col-md-4 anim anim-1">
-                        <div class="stat-card gold">
+                        <a href="{{ route('user.index') }}" class="stat-card gold">
                             <div class="d-flex align-items-center gap-3 mb-3">
                                 <div class="stat-icon-wrap gold">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22"
@@ -518,12 +522,12 @@
                                 {{ abs($usersTrend) }}%
                             </span>
                             <span class="ms-2" style="font-size:11.5px;color:var(--text-muted);">Last 7 days</span>
-                        </div>
+                        </a>
                     </div>
 
                     {{-- Expenses PKR --}}
                     <div class="col-6 col-md-4 anim anim-2">
-                        <div class="stat-card emerald">
+                        <a href="{{ route('expense.transaction.index') }}" class="stat-card emerald">
                             <div class="d-flex align-items-center gap-3 mb-3">
                                 <div class="stat-icon-wrap emerald">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22"
@@ -540,12 +544,12 @@
                                 {{ abs($expensesTrend) }}%
                             </span>
                             <span class="ms-2" style="font-size:11.5px;color:var(--text-muted);">Last 7 days</span>
-                        </div>
+                        </a>
                     </div>
 
                     {{-- Expenses SAR --}}
                     <div class="col-6 col-md-4 anim anim-3">
-                        <div class="stat-card" style="border-color:var(--border);">
+                        <a href="{{ route('expense.transaction.index') }}" class="stat-card" style="border-color:var(--border);">
                             <div
                                 style="position:absolute;top:0;left:0;right:0;height:3px;border-radius:16px 16px 0 0;background:linear-gradient(90deg,#B45309,#F59E0B);">
                             </div>
@@ -572,7 +576,7 @@
                                 {{ abs($expensesTrend) }}%
                             </span>
                             <span class="ms-2" style="font-size:11.5px;color:var(--text-muted);">Last 7 days</span>
-                        </div>
+                        </a>
                     </div>
 
                 </div>
@@ -583,7 +587,7 @@
 
                     {{-- Total Bookings --}}
                     <div class="col-6 col-md-3 anim anim-1">
-                        <div class="stat-card navy">
+                        <a href="{{ route('booking.index') }}" class="stat-card navy">
                             <div class="d-flex align-items-center gap-3 mb-3">
                                 <div class="stat-icon-wrap navy">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22"
@@ -605,12 +609,12 @@
                                 {{ abs($bookingsTrend) }}%
                             </span>
                             <span class="ms-2" style="font-size:11.5px;color:var(--text-muted);">Last 7 days</span>
-                        </div>
+                        </a>
                     </div>
 
                     {{-- Total Revenue --}}
                     <div class="col-6 col-md-3 anim anim-2">
-                        <div class="stat-card teal">
+                        <a href="{{ route('booking.index') }}" class="stat-card teal">
                             <div class="d-flex align-items-center gap-3 mb-3">
                                 <div class="stat-icon-wrap teal">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22"
@@ -627,12 +631,12 @@
                                 {{ abs($revenueTrend) }}%
                             </span>
                             <span class="ms-2" style="font-size:11.5px;color:var(--text-muted);">Last 7 days</span>
-                        </div>
+                        </a>
                     </div>
 
                     {{-- Total Received (Payments) --}}
                     <div class="col-6 col-md-3 anim anim-3">
-                        <div class="stat-card" style="border-color:var(--border);">
+                        <a href="{{ route('transaction.index') }}" class="stat-card" style="border-color:var(--border);">
                             <div
                                 style="position:absolute;top:0;left:0;right:0;height:3px;border-radius:16px 16px 0 0;background:linear-gradient(90deg,#7C3AED,#A78BFA);">
                             </div>
@@ -652,12 +656,12 @@
                                 {{ abs($receivedTrend) }}%
                             </span>
                             <span class="ms-2" style="font-size:11.5px;color:var(--text-muted);">Last 7 days</span>
-                        </div>
+                        </a>
                     </div>
 
                     {{-- Profit / Loss --}}
                     <div class="col-6 col-md-3 anim anim-4">
-                        <div class="stat-card" style="border-color:var(--border);">
+                        <a href="{{ route('booking.index') }}" class="stat-card" style="border-color:var(--border);">
                             <div
                                 style="position:absolute;top:0;left:0;right:0;height:3px;border-radius:16px 16px 0 0;background:{{ $isProfit ? 'linear-gradient(90deg,#1A6B4A,#4CAF82)' : 'linear-gradient(90deg,#D94040,#F87171)' }};">
                             </div>
@@ -681,7 +685,7 @@
                             </span>
                             <span class="ms-2" style="font-size:11.5px;color:var(--text-muted);">Revenue −
                                 Expenses</span>
-                        </div>
+                        </a>
                     </div>
 
                 </div>

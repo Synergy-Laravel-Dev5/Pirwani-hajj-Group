@@ -22,7 +22,7 @@ class HotelSaleController extends Controller
     public function index(Request $request)
     {
         $this->authorize('hotel_sale_view');
-        $query = HotelSale::with(['supplier', 'company', 'client', 'items.hotel'])->latest();
+        $query = HotelSale::with(['supplier', 'company', 'client', 'hotelClient', 'items.hotel'])->latest();
 
         if ($request->filled('sale_for')) {
             $query->where('sale_for', $request->sale_for);
@@ -38,6 +38,10 @@ class HotelSaleController extends Controller
             $query->where('company_id', $request->company_id);
         }
 
+        if ($request->filled('hotel_client_id')) {
+            $query->where('hotel_client_id', $request->hotel_client_id);
+        }
+
         if ($request->filled('client_id')) {
             $query->where('client_id', $request->client_id);
         }
@@ -47,14 +51,22 @@ class HotelSaleController extends Controller
             $query->where(function ($q) use ($s) {
                 $q->where('invoice_number', 'like', "%{$s}%")
                   ->orWhere('customer_name', 'like', "%{$s}%")
-                  ->orWhere('reservation_title', 'like', "%{$s}%");
+                  ->orWhere('reservation_title', 'like', "%{$s}%")
+                  ->orWhereHas('hotelClient', function ($hc) use ($s) {
+                      $hc->where('name', 'like', "%{$s}%")
+                         ->orWhere('phone', 'like', "%{$s}%");
+                  })
+                  ->orWhereHas('client', function ($c) use ($s) {
+                      $c->where('name', 'like', "%{$s}%");
+                  });
             });
         }
 
-        $sales = $query->paginate(20)->withQueryString();
+        $sales = $query->get();
         $companies = Company::orderBy('company_name')->get();
         $suppliers = Supplier::where('status', 'active')->orderBy('name')->get();
         $clients = Client::orderBy('name')->get();
+        $hotelClients = HotelClient::where('status', 'active')->orderBy('name')->get();
 
         // High level KPI metrics
         $totalSalesCount = HotelSale::count();
@@ -67,6 +79,7 @@ class HotelSaleController extends Controller
             'companies',
             'suppliers',
             'clients',
+            'hotelClients',
             'totalSalesCount',
             'totalSalesAmount',
             'totalTillReceived',

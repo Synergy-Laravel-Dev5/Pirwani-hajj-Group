@@ -119,10 +119,11 @@
                 <div class="card-body p-3">
                     <form method="GET" action="{{ route('hotel-sales.index') }}">
                         <div class="row g-2 align-items-end">
-                            <div class="col-md-3">
+                            <div class="col-md-2">
                                 <label class="form-label fs-12 fw-semibold mb-1 text-muted">Customer Type</label>
                                 <select name="sale_for" class="form-select form-select-sm">
-                                    <option value="">-- All (Suppliers, Agents & Clients) --</option>
+                                    <option value="">-- All Types --</option>
+                                    <option value="hotel_client" {{ request('sale_for') == 'hotel_client' ? 'selected' : '' }}>Hotel Client</option>
                                     <option value="supplier" {{ request('sale_for') == 'supplier' ? 'selected' : '' }}>Supplier / Vendor</option>
                                     <option value="company" {{ request('sale_for') == 'company' ? 'selected' : '' }}>Agent / Company (B2B)</option>
                                     <option value="client" {{ request('sale_for') == 'client' ? 'selected' : '' }}>Direct Client (B2C)</option>
@@ -130,6 +131,18 @@
                             </div>
 
                             <div class="col-md-3">
+                                <label class="form-label fs-12 fw-semibold mb-1 text-muted">Hotel Client</label>
+                                <select name="hotel_client_id" class="form-select form-select-sm">
+                                    <option value="">-- All Hotel Clients --</option>
+                                    @foreach($hotelClients as $hc)
+                                        <option value="{{ $hc->id }}" {{ request('hotel_client_id') == $hc->id ? 'selected' : '' }}>
+                                            {{ $hc->name }}{{ $hc->phone ? ' (' . $hc->phone . ')' : '' }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+
+                            <div class="col-md-2">
                                 <label class="form-label fs-12 fw-semibold mb-1 text-muted">Supplier / Agent</label>
                                 <select name="supplier_id" class="form-select form-select-sm">
                                     <option value="">-- All Suppliers / Agents --</option>
@@ -152,10 +165,10 @@
                                 </select>
                             </div>
 
-                            <div class="col-md-4">
+                            <div class="col-md-3">
                                 <label class="form-label fs-12 fw-semibold mb-1 text-muted">Search Invoice / Client / Title</label>
                                 <input type="text" name="search" class="form-control form-control-sm"
-                                    placeholder="Search invoice number, client name, title..."
+                                    placeholder="Search invoice, hotel client, title..."
                                     value="{{ request('search') }}">
                             </div>
 
@@ -192,11 +205,11 @@
                     <h5 class="fs-15 fw-semibold text-primary mb-0">
                         <i class="mdi mdi-format-list-bulleted me-1"></i> Hotel Reservation Invoices List
                     </h5>
-                    <span class="fs-12 text-muted">Showing {{ $sales->total() }} confirmed reservations</span>
+                    <span class="fs-12 text-muted">Showing {{ $sales->count() }} confirmed reservations</span>
                 </div>
-                <div class="card-body p-0">
+                <div class="card-body">
                     <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0 fs-13 hotel-sales-table">
+                        <table id="datatable" class="table table-bordered table-hover dt-responsive nowrap align-middle fs-13 hotel-sales-table">
                             <thead class="table-light">
                                 <tr>
                                     <th>Invoice #</th>
@@ -212,7 +225,7 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                @forelse($sales as $sale)
+                                @foreach($sales as $sale)
                                     @php
                                         $itemsCount = $sale->items->count();
                                         $uniqueHotels = $sale->items->pluck('hotel_name')->filter()->unique()->values();
@@ -327,28 +340,11 @@
                                             </div>
                                         </td>
                                     </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="10" class="text-center py-4 text-muted">
-                                            <i class="mdi mdi-information-outline fs-24 d-block mb-1"></i>
-                                            No hotel reservation invoices found.
-                                            <div class="mt-2">
-                                                <a href="{{ route('hotel-sales.create') }}" class="btn btn-primary btn-sm">
-                                                    <i class="mdi mdi-plus-circle me-1"></i> Create First Hotel Sale Invoice
-                                                </a>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                @endforelse
+                                @endforeach
                             </tbody>
                         </table>
                     </div>
                 </div>
-                @if($sales->hasPages())
-                    <div class="card-footer bg-white border-top py-2">
-                        {{ $sales->links() }}
-                    </div>
-                @endif
             </div>
 
             <!-- Allotment Details Modals -->
