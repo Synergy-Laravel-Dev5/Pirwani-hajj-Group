@@ -673,10 +673,10 @@ class GuestController extends Controller
                 'country_code'         => $c->country_code,
                 'monument_picture_url' => $c->monument_picture_url,
                 'country_flag_url'     => $c->country_flag_url,
-                'total_visa_types'     => $c->visaTypes->count(),
-                'starting_price_pkr'   => $c->visaTypes->min('b2b_rate_pkr') ?? 0,
+                'total_visa_types'      => $c->visaTypes->count(),
+                'starting_price_pkr'    => $c->visaTypes->min('b2c_rate_pkr') ?? 0,
                 'starting_b2c_rate_pkr' => $c->visaTypes->min('b2c_rate_pkr') ?? 0,
-                'starting_fee_usd'     => $c->visaTypes->min('visa_fee_usd') ?? 0,
+                'starting_fee_usd'      => $c->visaTypes->min('visa_fee_usd') ?? 0,
             ];
         });
 
@@ -703,7 +703,6 @@ class GuestController extends Controller
             return [
                 'id'           => $t->id,
                 'visa_name'    => $t->visa_name,
-                'b2b_rate_pkr' => $t->b2b_rate_pkr,
                 'b2c_rate_pkr' => $t->b2c_rate_pkr,
                 'visa_fee_usd' => $t->visa_fee_usd,
                 'process_time' => $t->process_time,
