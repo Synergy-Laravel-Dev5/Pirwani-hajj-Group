@@ -1,6 +1,9 @@
-@extends('layout.mobile-master')
+@extends('layout.master')
 
 @section('content')
+<div class="content-page">
+    <div class="content">
+        <div class="container-fluid">
     <div class="pt-3 pb-2 d-flex align-items-sm-center justify-content-between flex-column flex-sm-row">
         <div>
             <h4 class="fs-18 fw-bold text-dark m-0">Create Qurbani Batch</h4>
@@ -84,4 +87,7 @@
             </form>
         </div>
     </div>
+        </div>
+    </div>
+</div>
 @endsection

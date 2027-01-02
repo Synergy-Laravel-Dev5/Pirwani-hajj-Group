@@ -1,6 +1,9 @@
-@extends('layout.mobile-master')
+@extends('layout.master')
 
 @section('content')
+<div class="content-page">
+    <div class="content">
+        <div class="container-fluid">
     <div class="py-3 d-flex align-items-sm-center justify-content-between flex-column flex-sm-row gap-2">
         <div>
             <h4 class="fs-18 fw-bold text-dark m-0">{{ $batch->batch_name }}</h4>
@@ -576,6 +579,9 @@
             }
         })();
     </script>
+        </div>
+    </div>
+</div>
 @endsection
 
 @push('scripts')

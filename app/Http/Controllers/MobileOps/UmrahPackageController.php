@@ -163,7 +163,7 @@ class UmrahPackageController extends Controller
     {
         $allHotels = Hotel::orderBy('name')->get();
         $makkahHotels = $allHotels->filter(fn($h) => strtolower(trim($h->place ?? '')) === 'makkah');
-        $madinahHotels = $allHotels->filter(fn($h) => in_array(strtolower(trim($h->place ?? '')), ['medinah', 'madinah']));
+        $madinahHotels = $allHotels->filter(fn($h) => in_array(strtolower(trim($h->place ?? '')), ['medinah', 'madinah', 'madina']));
 
         $dbCountries = VisaCountry::where('is_active', true)->pluck('country_name')->toArray();
         $countriesList = array_unique(array_merge($dbCountries, $this->allCountries));
@@ -366,7 +366,7 @@ class UmrahPackageController extends Controller
 
         $allHotels = Hotel::orderBy('name')->get();
         $makkahHotels = $allHotels->filter(fn($h) => strtolower(trim($h->place ?? '')) === 'makkah');
-        $madinahHotels = $allHotels->filter(fn($h) => in_array(strtolower(trim($h->place ?? '')), ['medinah', 'madinah']));
+        $madinahHotels = $allHotels->filter(fn($h) => in_array(strtolower(trim($h->place ?? '')), ['medinah', 'madinah', 'madina']));
 
         $dbCountries = VisaCountry::where('is_active', true)->pluck('country_name')->toArray();
         $countriesList = array_unique(array_merge($dbCountries, $this->allCountries));
@@ -377,8 +377,8 @@ class UmrahPackageController extends Controller
         $flightTypes = $this->flightTypes;
         $hotelCategories = $this->hotelCategories;
 
-        $makkahAcc = $package->accommodations->firstWhere('place', 'makkah');
-        $madinahAcc = $package->accommodations->firstWhere('place', 'madinah');
+        $makkahAcc = $package->accommodations->first(fn($a) => strtolower(trim($a->place ?? '')) === 'makkah');
+        $madinahAcc = $package->accommodations->first(fn($a) => in_array(strtolower(trim($a->place ?? '')), ['madinah', 'medinah']));
 
         $outboundFlight = $package->transportFlights->firstWhere('is_preferred', 1)
             ?? $package->transportFlights->first();

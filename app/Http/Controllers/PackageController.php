@@ -21,8 +21,12 @@ class PackageController extends Controller
     public function index()
     {
         $this->authorize('package_view');
-        $packages = Package::latest()->paginate(20);
-        $trashCount = Package::onlyTrashed()->count();
+        $packages = Package::where(function ($q) {
+            $q->where('package_type', 'hajj')->orWhereNull('package_type');
+        })->latest()->get();
+        $trashCount = Package::onlyTrashed()->where(function ($q) {
+            $q->where('package_type', 'hajj')->orWhereNull('package_type');
+        })->count();
 
         return view('package.index', compact('packages', 'trashCount'));
     }
@@ -179,7 +183,9 @@ class PackageController extends Controller
     public function trash()
     {
         $this->authorize('package_trash_view');
-        $packages = Package::onlyTrashed()->latest()->paginate(20);
+        $packages = Package::onlyTrashed()->where(function ($q) {
+            $q->where('package_type', 'hajj')->orWhereNull('package_type');
+        })->latest()->paginate(20);
 
         return view('package.trash', compact('packages'));
     }

@@ -206,20 +206,28 @@
                     </div>
                     <div class="col-md-4">
                         <label class="form-label fw-semibold fs-13">Hotel Category / Star Rating</label>
+                        @php $selCat = old('hotel_star_rating', $package->hotel_star_rating ?? optional($primaryAccommodation)->accommodation_type); @endphp
                         <select name="hotel_star_rating" class="form-select">
                             <option value="">Select Rating / Class</option>
                             @foreach ($hotelCategories as $cat)
-                                <option value="{{ $cat }}" {{ old('hotel_star_rating', $package->hotel_star_rating ?? optional($primaryAccommodation)->accommodation_type) === $cat ? 'selected' : '' }}>{{ $cat }}</option>
+                                <option value="{{ $cat }}" {{ strcasecmp(trim((string)$selCat), trim($cat)) === 0 ? 'selected' : '' }}>{{ $cat }}</option>
                             @endforeach
+                            @if($selCat && !collect($hotelCategories)->contains(fn($c) => strcasecmp(trim($c), trim((string)$selCat)) === 0))
+                                <option value="{{ $selCat }}" selected>{{ $selCat }}</option>
+                            @endif
                         </select>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label fw-semibold fs-13">Meal Plan</label>
+                        @php $selMeal = old('meal_plan', $package->meal_plan ?? optional($primaryAccommodation)->food_package); @endphp
                         <select name="meal_plan" class="form-select">
                             <option value="">Select Meal Plan</option>
                             @foreach ($mealPlans as $plan)
-                                <option value="{{ $plan }}" {{ old('meal_plan', $package->meal_plan ?? optional($primaryAccommodation)->food_package) === $plan ? 'selected' : '' }}>{{ $plan }}</option>
+                                <option value="{{ $plan }}" {{ strcasecmp(trim((string)$selMeal), trim($plan)) === 0 ? 'selected' : '' }}>{{ $plan }}</option>
                             @endforeach
+                            @if($selMeal && !collect($mealPlans)->contains(fn($p) => strcasecmp(trim($p), trim((string)$selMeal)) === 0))
+                                <option value="{{ $selMeal }}" selected>{{ $selMeal }}</option>
+                            @endif
                         </select>
                     </div>
                 </div>
@@ -335,11 +343,15 @@
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label class="form-label fw-semibold fs-13">Ground Transfer Fleet Mode</label>
+                        @php $selFleet = old('ground_transfer_fleet', $package->ground_transfer_fleet ?? optional($transport)->vehicle); @endphp
                         <select name="ground_transfer_fleet" class="form-select">
                             <option value="">Select Vehicle / Transfer Mode</option>
                             @foreach ($groundFleets as $gf)
-                                <option value="{{ $gf }}" {{ old('ground_transfer_fleet', $package->ground_transfer_fleet ?? optional($transport)->vehicle) === $gf ? 'selected' : '' }}>{{ $gf }}</option>
+                                <option value="{{ $gf }}" {{ strcasecmp(trim((string)$selFleet), trim($gf)) === 0 ? 'selected' : '' }}>{{ $gf }}</option>
                             @endforeach
+                            @if($selFleet && !collect($groundFleets)->contains(fn($g) => strcasecmp(trim($g), trim((string)$selFleet)) === 0))
+                                <option value="{{ $selFleet }}" selected>{{ $selFleet }}</option>
+                            @endif
                         </select>
                     </div>
                     <div class="col-md-6">

@@ -50,10 +50,22 @@
                                         <tr>
                                             <td>{{ $loop->iteration }}</td>
                                             <td>
-                                                <strong>{{ $package->package_title ? $package->package_title . ($package->name ? ' - ' . $package->name : '') : $package->name }}</strong>
+                                                <strong>{{ $package->package_title ? $package->package_title . ($package->name && $package->name !== $package->package_title ? ' - ' . $package->name : '') : $package->name }}</strong>
                                             </td>
                                             <td>{{ $package->code }}</td>
-                                            <td>{{ $package->maktab }}</td>
+                                            @php
+                                                $maktabCat = $package->camp_category ?: $package->maktab;
+                                                $maktabZone = $package->camp_zone ?: $package->zone;
+                                            @endphp
+                                            <td>
+                                                @if($maktabCat || $maktabZone)
+                                                    <span class="badge bg-warning-subtle text-dark border border-warning-subtle">
+                                                        {{ $maktabCat ? 'Maktab ' . $maktabCat : '' }}{{ $maktabCat && $maktabZone ? ' (' . $maktabZone . ')' : ($maktabZone ?? '') }}
+                                                    </span>
+                                                @else
+                                                    <span class="text-muted">—</span>
+                                                @endif
+                                            </td>
                                             <td>{{ $package->days }}</td>
                                             <td>{{ $package->created_at->format('d M, Y') }}</td>
                                             <td>
@@ -88,8 +100,6 @@
                                 </tbody>
                             </table>
                         </div>
-
-                        {{ $packages->links() }}
                     </div>
                 </div>
 

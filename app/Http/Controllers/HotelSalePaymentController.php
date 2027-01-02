@@ -190,6 +190,83 @@ class HotelSalePaymentController extends Controller
             ->with('success', 'Payment recorded successfully and updated in Party Ledger!');
     }
 
+    public function edit($id)
+    {
+        $this->authorize('hotel_sale_edit');
+
+        $payment = HotelSalePayment::findOrFail($id);
+        $hotelClients = HotelClient::where('status', 'active')->orderBy('name')->get();
+
+        return view('hotel_sale_payments.edit', compact('payment', 'hotelClients'));
+    }
+
+    public function update(Request $request, $id)
+    {
+        $this->authorize('hotel_sale_edit');
+
+        $payment = HotelSalePayment::findOrFail($id);
+
+        $validated = $request->validate([
+            'hotel_client_id' => 'required|exists:hotel_clients,id',
+            'hotel_sale_id'   => 'nullable|exists:hotel_sales,id',
+            'payment_date'    => 'required|date',
+            'currency'        => 'required|in:SAR,PKR',
+            'amount'          => 'required|numeric|min:0.01',
+            'exchange_rate'   => 'required_if:currency,PKR|nullable|numeric|min:0.01',
+            'payment_method'  => 'required|string|max:50',
+            'reference_no'    => 'nullable|string|max:100',
+            'narration'       => 'nullable|string|max:2000',
+        ]);
+
+        $currency = $validated['currency'];
+        $amount = (float) $validated['amount'];
+        $exchangeRate = $currency === 'PKR' ? (float) $validated['exchange_rate'] : 1.0;
+        $amountSar = $currency === 'PKR' ? round($amount / $exchangeRate, 2) : $amount;
+
+        DB::transaction(function () use ($payment, $validated, $currency, $amount, $exchangeRate, $amountSar) {
+            // Reverse old invoice amount if previously linked
+            if (!empty($payment->hotel_sale_id)) {
+                $oldSale = HotelSale::find($payment->hotel_sale_id);
+                if ($oldSale) {
+                    $reverted = max(0, (float) $oldSale->till_received - (float) $payment->amount_sar);
+                    $oldSale->update([
+                        'till_received'     => $reverted,
+                        'balance_remaining' => max(0, (float) $oldSale->total_amount - $reverted),
+                    ]);
+                }
+            }
+
+            $payment->update([
+                'hotel_client_id' => $validated['hotel_client_id'],
+                'hotel_sale_id'   => $validated['hotel_sale_id'] ?? null,
+                'payment_date'    => $validated['payment_date'],
+                'currency'        => $currency,
+                'amount'          => $amount,
+                'exchange_rate'   => $exchangeRate,
+                'amount_sar'      => $amountSar,
+                'payment_method'  => $validated['payment_method'],
+                'reference_no'    => $validated['reference_no'] ?? null,
+                'narration'       => $validated['narration'] ?? null,
+            ]);
+
+            // Apply new amount to linked invoice if selected
+            if (!empty($payment->hotel_sale_id)) {
+                $newSale = HotelSale::find($payment->hotel_sale_id);
+                if ($newSale) {
+                    $newReceived = (float) $newSale->till_received + $amountSar;
+                    $newSale->update([
+                        'till_received'     => $newReceived,
+                        'balance_remaining' => max(0, (float) $newSale->total_amount - $newReceived),
+                    ]);
+                }
+            }
+        });
+
+        return redirect()
+            ->route('hotel-sale-payments.index')
+            ->with('success', "Payment {$payment->voucher_no} updated successfully!");
+    }
+
     public function destroy($id)
     {
         $this->authorize('hotel_sale_trash');

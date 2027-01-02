@@ -539,6 +539,13 @@
                         </li>
                         @endcan
 
+                        <li class="{{ request()->routeIs('mobile-ops.qurbani.*') ? 'menuitem-active' : '' }}">
+                            <a href="{{ route('mobile-ops.qurbani.index') }}">
+                                <i data-feather="calendar"></i>
+                                <span>Qurbani Batches</span>
+                            </a>
+                        </li>
+
                         @can('expense_view')
                             <li>
                                 <a href="{{ route('expense.index') }}">

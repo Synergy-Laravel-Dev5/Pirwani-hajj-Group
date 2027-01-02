@@ -1,6 +1,9 @@
-@extends('layout.mobile-master')
+@extends('layout.master')
 
 @section('content')
+<div class="content-page">
+    <div class="content">
+        <div class="container-fluid">
     <div class="py-3 d-flex align-items-sm-center justify-content-between flex-column flex-sm-row gap-2">
         <div>
             <h4 class="fs-18 fw-semibold m-0 text-dark">
@@ -125,6 +128,9 @@
             background-color: rgba(25, 135, 84, 0.1) !important;
         }
     </style>
+        </div>
+    </div>
+</div>
 @endsection
 
 @push('scripts')

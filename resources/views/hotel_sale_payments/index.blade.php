@@ -178,6 +178,12 @@
                                         </td>
                                         <td>{{ Str::limit($p->narration, 60) ?: '—' }}</td>
                                         <td class="text-center">
+                                            @can('hotel_sale_edit')
+                                                <a href="{{ route('hotel-sale-payments.edit', $p->id) }}"
+                                                   class="btn btn-soft-primary btn-sm px-2" title="Edit Payment">
+                                                    <i class="mdi mdi-pencil"></i>
+                                                </a>
+                                            @endcan
                                             @if($p->hotelClient)
                                                 <a href="{{ route('hotel-sales.party-ledger', ['hotel_client_id' => $p->hotelClient->id]) }}"
                                                    class="btn btn-soft-info btn-sm px-2" title="View Client Ledger">

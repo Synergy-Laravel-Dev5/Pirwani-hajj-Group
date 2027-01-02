@@ -226,6 +226,8 @@ Route::middleware('auth')->group(function () {
                 Route::get('/',                       'index')->name('hotel-sale-payments.index');
                 Route::get('create',                  'create')->name('hotel-sale-payments.create');
                 Route::post('store',                  'store')->name('hotel-sale-payments.store');
+                Route::get('edit/{id}',               'edit')->name('hotel-sale-payments.edit');
+                Route::put('update/{id}',             'update')->name('hotel-sale-payments.update');
                 Route::get('client-balance/{id}',     'getClientBalance')->name('hotel-sale-payments.client-balance');
                 Route::delete('delete/{id}',          'destroy')->name('hotel-sale-payments.delete');
             });
